@@ -1,11 +1,6 @@
-# ADD this block to your existing Caddyfile. Do not replace what is there.
+# ADD this block to the end of docker/Caddyfile in the trading repo. Do not replace what is there.
+# Caddy reaches smpay-web over the shared web-proxy Docker network.
 
-# Caddy installed on the server itself:
-name.duckdns.org {
-	reverse_proxy 127.0.0.1:8001
+pay.example.co.ke {
+	reverse_proxy smpay-web:8000
 }
-
-# Caddy running in Docker: use this upstream instead.
-# name.duckdns.org {
-# 	reverse_proxy smpay-web:8000
-# }

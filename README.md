@@ -4,19 +4,27 @@ Plan and rules: `AGENTS.md`. Current state: Phase 0 (skeleton, Docker, CI/CD).
 
 ## Run locally
 
-    docker compose -f compose.dev.yaml up --build     # http://localhost:8000
+    docker compose -f compose.dev.yaml up --build     # http://localhost:8742
     docker compose -f compose.dev.yaml run --rm web python manage.py test
 
 ## How the two apps share the VPS
 
-    Internet :80/:443 -> Caddy (the one you already have)
-                           |- existing site block  -> existing app (unchanged)
-                           |- name.duckdns.org     -> smpay-web (127.0.0.1:8001) -> smpay-db
+    Internet :80/:443 -> Caddy (Docker, in the trading app's compose project)
+                           |- trading site block  -> trading app (unchanged, 127.0.0.1:8000)
+                           |- pay.<your domain>   -> smpay-web (via the web-proxy network) -> smpay-db
 
 Only Caddy listens on ports 80 and 443. It picks the app by hostname, so this app
-needs its own hostname. Without a domain, use a free DuckDNS name pointed at the
-server's IP. Let's Encrypt then gives it HTTPS, which payment callbacks need.
-Buy a domain before registering live callback URLs, so they do not change later.
+needs its own hostname. Let's Encrypt then gives it HTTPS, which payment callbacks need.
+Have the final domain before registering live callback URLs, so they do not change later.
+
+Caddy and `smpay-web` share a dedicated Docker network, `web-proxy`. The trading app's
+own containers are not on it, so the two apps cannot reach each other.
+`smpay-web` is also published on `127.0.0.1:8001` for checks from the server itself.
+
+Caddy belongs to the trading app: its Caddyfile is `docker/Caddyfile` in the
+`quotex_trade_engine` repo, mounted read-only, and it runs with `admin off`
+(so `caddy reload` does not work; the container is recreated instead).
+Change it only through git in that repo, and check the live server first.
 
 ## One-time server setup
 
@@ -24,8 +32,7 @@ Buy a domain before registering live callback URLs, so they do not change later.
 
     free -h; swapon --show; df -h; uname -m
     docker --version; docker compose version    # need Docker 25 or newer
-    docker ps; docker stats --no-stream
-    systemctl is-active caddy                   # "active" = Caddy is on the host
+    docker ps; docker stats --no-stream          # note the trading app's Caddy container
 
 `uname -m` should say `x86_64` (CI builds for that).
 
@@ -48,23 +55,35 @@ On your own computer create a key, then add `smpay_deploy.pub` to
 
 ### 4. Settings
 
-Copy `deploy/.env.example` to `/opt/smpay/.env`, fill in the first three values,
-then `chmod 600` it and make `deploy` its owner.
-If Caddy runs in Docker, also set `COMPOSE_FILE` and `CADDY_NETWORK`
-(find the network with `docker inspect <caddy-container> -f '{{json .NetworkSettings.Networks}}'`).
+Copy `deploy/.env.example` to `/opt/smpay/.env` and fill in the first three values
+(`PUBLIC_BASE_URL=https://pay.<your domain>`). Keep these two lines as given:
 
-### 5. Hostname and Caddy
+    COMPOSE_FILE=compose.yaml:compose.caddynet.yaml
+    CADDY_NETWORK=web-proxy
 
-Create the DuckDNS name, then ADD the matching block from `deploy/Caddyfile.example`
-to your existing Caddyfile. Back it up, validate, then reload:
+Then `chmod 600` it and make `deploy` its owner.
 
-    # host install
-    sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
-    # Docker install
-    docker exec <caddy-container> caddy validate --config /etc/caddy/Caddyfile
-    docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
+### 5. Shared network, hostname and Caddy
 
-Until the first deploy, the new hostname returns a 502. The existing app is unaffected.
+1. Create the shared network: `docker network create web-proxy`
+2. In the trading repo, `compose.public.yaml`, service `caddy`, under `networks:` add
+   `web-proxy: {}` (keep the `edge` entry and its fixed address). In the top-level
+   `networks:` add:
+
+       web-proxy:
+         external: true
+
+3. In the trading repo, add the block from `deploy/Caddyfile.example` to the end of
+   `docker/Caddyfile`, with your hostname. Commit it there and `git pull` on the server.
+4. Point the hostname's DNS A record at the server's IP. Wait until it resolves
+   (`dig +short pay.<your domain>`), or Let's Encrypt will fail.
+5. In the trading repo folder on the server, validate, then recreate only Caddy:
+
+       docker run --rm -e PUBLIC_HOST=check.example -v "$PWD/docker/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.8-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+       docker compose up -d --no-deps --force-recreate caddy
+
+Until the first deploy, the new hostname returns a 502. Check that the trading
+site still loads straight after recreating Caddy.
 
 ## CI/CD
 

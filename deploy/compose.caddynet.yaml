@@ -1,4 +1,4 @@
-# Use only when Caddy itself runs in Docker.
+# Joins smpay-web to the network shared with the trading app's Caddy (web-proxy).
 services:
   smpay-web:
     networks: [default, caddy]

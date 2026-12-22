@@ -295,7 +295,7 @@ Done when: the pilot week reconciles with no unexplained shillings.
 - [ ] Is there a second admin for disputes involving the admin?
 - [ ] Who has the M-PESA Business Portal admin or manager username?
 - [ ] Domain name, before live callback URLs are registered?
-- [ ] Does Caddy on the VPS run in Docker or on the host?
+- [x] Does Caddy on the VPS run in Docker or on the host? Docker, in the trading app's compose project (see CLAUDE.md).
 - [ ] KCB Buni account and go-live request: start now, approval can take time.
 
 ## 15. Progress log
@@ -304,3 +304,4 @@ Done when: the pilot week reconciles with no unexplained shillings.
 |---|---|---|
 | 2026-12-21 | Planning | Plan written |
 | 2026-12-22 | 0 | Docker and CI/CD moved first, KCB prioritised, websockets added, 6-character passwords. Skeleton built; 4 tests pass locally. Image build and deploy not yet run. |
+| 2026-12-22 | 0 | README and deploy examples switched to the shared `web-proxy` network with the trading app's Docker Caddy. Tests, migration check and prod deploy check pass in Docker. `main` created so CI runs. Server setup and first deploy still with the owner. |
