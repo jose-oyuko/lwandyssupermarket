@@ -1,0 +1,25 @@
+# Local development: docker compose -f compose.dev.yaml up --build
+name: smpay-dev
+services:
+  web:
+    build: .
+    user: root
+    volumes: [".:/app"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DATABASE_URL: postgres://smpay:smpay@db:5432/smpay
+    command: sh -c "python manage.py migrate && uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
+    ports: ["127.0.0.1:8742:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:17-alpine
+    environment:
+      { POSTGRES_USER: smpay, POSTGRES_PASSWORD: smpay, POSTGRES_DB: smpay }
+
+    volumes: ["devdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smpay"]
+      interval: 2s
+volumes:
+  devdata:

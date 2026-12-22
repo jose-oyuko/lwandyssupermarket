@@ -1,0 +1,11 @@
+# ADD this block to your existing Caddyfile. Do not replace what is there.
+
+# Caddy installed on the server itself:
+name.duckdns.org {
+	reverse_proxy 127.0.0.1:8001
+}
+
+# Caddy running in Docker: use this upstream instead.
+# name.duckdns.org {
+# 	reverse_proxy smpay-web:8000
+# }

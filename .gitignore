@@ -1,0 +1,9 @@
+.env
+release.env
+__pycache__/
+*.pyc
+.venv/
+staticfiles/
+backups/
+secrets/
+*.pem

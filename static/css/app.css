@@ -1,0 +1,5 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+.muted { opacity: .7; }
+button, input, select { font: inherit; min-height: 2.75rem; }

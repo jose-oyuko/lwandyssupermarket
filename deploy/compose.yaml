@@ -1,0 +1,38 @@
+name: smpay
+services:
+  smpay-web:
+    image: ${APP_IMAGE:?set by deploy.sh}
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://smpay:${POSTGRES_PASSWORD}@smpay-db:5432/smpay
+    ports:
+      - "127.0.0.1:${APP_PORT:-8001}:8000"
+    depends_on:
+      smpay-db:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 300m
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  smpay-db:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    environment:
+      POSTGRES_USER: smpay
+      POSTGRES_DB: smpay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    command: postgres -c shared_buffers=64MB -c max_connections=20 -c work_mem=4MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smpay -d smpay"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+    mem_limit: 200m
+    logging: *logs
+
+volumes:
+  pgdata:
