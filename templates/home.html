@@ -2,6 +2,7 @@
 {% block content %}
 <h1>Hello, {{ user.first_name|default:user.username }}</h1>
 <p><a href="{% url 'payments:new' %}" class="button primary big">New payment</a></p>
+<p><a href="{% url 'payments:unclaimed' %}">Paid by customer, not settled</a></p>
 <p><a href="{% url 'payments:history' %}">{% if user.is_admin %}All payments{% else %}My payments{% endif %}</a></p>
 <p class="muted">Signed in as {{ user.get_role_display|lower }} ·
    <a href="{% url 'accounts:password_change' %}">Change password</a> ·

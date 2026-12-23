@@ -71,3 +71,35 @@ class HistoryFilterForm(forms.Form):
     q = forms.CharField(label="Amount or receipt", required=False, max_length=40)
     day = forms.DateField(label="Day", required=False,
                           widget=forms.DateInput(attrs={"type": "date"}))
+
+
+class HoldForm(forms.Form):
+    """Admin decision on a held manual payment (7.5). Always with a written reason."""
+
+    decision = forms.ChoiceField(widget=forms.RadioSelect)
+    reason = forms.CharField(label="Reason (what you checked)", min_length=5, max_length=500,
+                             widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, candidates=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [(f"merge:{p.pk}", f"Same money as push #{p.pk} "
+                    f"({p.created_at:%d %b %H:%M}, {p.get_status_display().lower()})")
+                   for p in candidates]
+        self.fields["decision"].choices = choices + [
+            ("release", "Separate payment: let any cashier settle it")]
+
+    def merge_target(self):
+        decision = self.cleaned_data["decision"]
+        return int(decision.split(":", 1)[1]) if decision.startswith("merge:") else None
+
+
+class SimulateNoticeForm(forms.Form):
+    """TEST MODE: a customer pays the shop directly, without a push."""
+
+    amount = forms.IntegerField(label="Amount (KES)", min_value=1,
+                                widget=forms.NumberInput(attrs={"inputmode": "numeric"}))
+    channel = forms.ChoiceField(label="Paid to", choices=())
+
+    def __init__(self, *args, enabled_channels=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["channel"].choices = [(c.value, Channel(c).label) for c in enabled_channels]

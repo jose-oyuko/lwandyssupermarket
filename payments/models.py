@@ -40,13 +40,21 @@ class Flag(models.TextChoices):
     AMOUNT_MISMATCH = "amount_mismatch", "Amount does not match"
     RECEIPT_CONFLICT = "receipt_conflict", "Receipt already on another payment"
     PAID_WITHOUT_RECEIPT = "paid_without_receipt", "Reported paid without a receipt"
+    # Manual payments (7.5). Both stop a claim.
+    HELD = "held", "Held: a push may be this same payment"
+    MERGED = "merged", "Same payment as a push"
+
+
+# A manual payment with one of these flags cannot be claimed.
+CLAIM_BLOCKING_FLAGS = [Flag.HELD, Flag.MERGED]
 
 
 class Payment(models.Model):
     channel = models.CharField(max_length=20, choices=Channel.choices)
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.STK)
     amount = models.PositiveIntegerField(help_text="Whole shillings")
-    phone = models.CharField(max_length=12, help_text="2547XXXXXXXX or 2541XXXXXXXX")
+    phone = models.CharField(max_length=20, help_text="2547XXXXXXXX or 2541XXXXXXXX; "
+                             "masked (2547*****126) or empty for manual payments")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.INITIATING)
     request_id = models.CharField(max_length=100, null=True, blank=True)
     receipt = models.CharField(max_length=40, null=True, blank=True)
@@ -63,6 +71,10 @@ class Payment(models.Model):
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # A manual notice that turned out to be the same money as a push. The push keeps the
+    # receipt; this row stays for the record and is never claimable or counted.
+    merged_into = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="merged")
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -76,6 +88,10 @@ class Payment(models.Model):
                                     name="payment_unique_channel_request"),
             models.UniqueConstraint(fields=["receipt"], condition=Q(receipt__isnull=False),
                                     name="payment_unique_receipt"),
+            models.CheckConstraint(
+                condition=Q(merged_into__isnull=True) | Q(flag="merged", claimed_by__isnull=True,
+                                                          receipt__isnull=True),
+                name="payment_merged_never_claimed"),
             # Money rule 6: one unresolved push per phone, enforced even under races.
             models.UniqueConstraint(fields=["phone"],
                                     condition=Q(source=Source.STK, status__in=OPEN_STATUSES),
@@ -95,6 +111,7 @@ class Payment(models.Model):
 
     def can_be_claimed_by(self, user):
         return (self.status == Status.PAID and not self.is_claimed
+                and self.flag not in CLAIM_BLOCKING_FLAGS
                 and (self.initiated_by_id is None or self.initiated_by_id == user.pk))
 
     def delete(self, *args, **kwargs):

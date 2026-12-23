@@ -1,17 +1,19 @@
 {% load money %}
 <section class="payment" data-status="{{ payment.status }}" data-claimed="{{ payment.is_claimed|yesno:'1,0' }}">
   <p class="status status-{{ payment.status|lower }}" role="status">
-    {% if payment.status == "PAID" and payment.is_claimed %}Paid and settled{% else %}{{ payment.get_status_display }}{% endif %}
+    {% if payment.merged_into_id %}Merged{% elif payment.status == "PAID" and payment.is_claimed %}Paid and settled{% else %}{{ payment.get_status_display }}{% endif %}
   </p>
   <p class="status-help">
     {% if payment.status == "INITIATING" %}Sending the request…
     {% elif payment.status == "PENDING" %}Ask the customer to enter their PIN on their phone.
     {% elif payment.status == "UNCONFIRMED" %}No clear answer yet. Do not ask the customer to pay again. An admin will check it.
     {% elif payment.status == "FAILED" %}The customer cancelled, or the request failed. No money was taken.
+    {% elif payment.merged_into_id %}This is a copy of push #{{ payment.merged_into_id }}'s payment. Settle that one instead.
+    {% elif payment.flag == "held" %}Money received, but a push for the same amount is still open and may be this same payment. An admin decides before anyone settles it.
     {% elif payment.status == "PAID" and not payment.is_claimed %}Money received. Settle it to finish.
     {% endif %}
   </p>
-  {% if payment.flag %}<p class="notice error">Needs an admin: {{ payment.get_flag_display }}{% if payment.reported_amount %} (reported {{ payment.reported_amount|shillings }}){% endif %}.</p>{% endif %}
+  {% if payment.flag and payment.flag != "merged" %}<p class="notice error">Needs an admin: {{ payment.get_flag_display }}{% if payment.reported_amount %} (reported {{ payment.reported_amount|shillings }}){% endif %}.</p>{% endif %}
 
   <dl class="facts">
     <dt>Amount</dt><dd class="amount">{{ payment.amount|shillings }}</dd>
@@ -19,7 +21,9 @@
     <dt>Channel</dt><dd>{{ payment.get_channel_display }}</dd>
     {% if payment.receipt %}<dt>Receipt</dt><dd>{{ payment.receipt }}</dd>{% endif %}
     {% if payment.pos_receipt_no %}<dt>POS receipt</dt><dd>{{ payment.pos_receipt_no }}</dd>{% endif %}
-    <dt>Sent</dt><dd>{{ payment.created_at|date:"d M H:i" }}{% if payment.initiated_by %} by {{ payment.initiated_by.username }}{% endif %}</dd>
+    {% if payment.source == "manual" %}<dt>Paid</dt><dd>{{ payment.paid_at|default:payment.created_at|date:"d M H:i" }}, by the customer without a push</dd>
+    {% if payment.merged_into_id %}<dt>Same as</dt><dd><a href="{% url 'payments:detail' payment.merged_into_id %}">push #{{ payment.merged_into_id }}</a></dd>{% endif %}
+    {% else %}<dt>Sent</dt><dd>{{ payment.created_at|date:"d M H:i" }}{% if payment.initiated_by %} by {{ payment.initiated_by.username }}{% endif %}</dd>{% endif %}
     {% if payment.is_claimed %}<dt>Settled</dt><dd>{{ payment.claimed_at|date:"d M H:i" }} by {{ payment.claimed_by.username }}</dd>{% endif %}
   </dl>
 
@@ -44,6 +48,18 @@
     <form method="post" action="{% url 'payments:resolve' payment.pk %}" class="stack">
       {% csrf_token %}
       {% include "form_fields.html" with form=resolve_form %}
+      <button type="submit">Save decision</button>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if hold_form %}
+  <details class="admin-box" open>
+    <summary>Admin decision: held payment</summary>
+    <p>Compare with the push{{ hold_candidates|length|pluralize }} below (customer phone, time, the statement). Your reason is kept in the audit log.</p>
+    <form method="post" action="{% url 'payments:hold' payment.pk %}" class="stack">
+      {% csrf_token %}
+      {% include "form_fields.html" with form=hold_form %}
       <button type="submit">Save decision</button>
     </form>
   </details>

@@ -16,7 +16,8 @@ If port 8090 is refused on Windows, Hyper-V may have reserved it
 
 With `PAYMENT_PROVIDER_MODE=fake` no money moves and every page shows a TEST MODE banner.
 `FAKE_CHANNELS` picks the channels offered. After sending a payment, the status page has
-buttons to play the customer's part: pays, cancels, wrong amount, no answer.
+buttons to play the customer's part: pays, cancels, wrong amount, no answer. The Unclaimed
+page has a "Customer pays" form for money sent without a push.
 
 ### M-Pesa sandbox (Daraja)
 
@@ -27,6 +28,25 @@ sandbox app (the docs' test shortcode is 174379). Check them without sending mon
     docker compose -f compose.dev.yaml run --rm web python manage.py daraja_check mpesa_till
 
 Callbacks need a public https address, so full sandbox runs happen on the server.
+
+### Customer pays without a push (C2B)
+
+Register the confirmation URL once per channel (on the server, after the domain works).
+Safaricom blocks URLs containing mpesa, safaricom, exe, cmd, sql or query, so the
+`CALLBACK_SECRET` must not contain those; the command checks. In production this is a one-time
+call (changing it later needs a deletion on the Daraja portal), so it asks for `--yes`.
+
+    docker compose exec smpay-web python manage.py daraja_register mpesa_paybill
+    docker compose exec smpay-web python manage.py daraja_register mpesa_till --shortcode <number>
+
+For a till, the command uses the store number unless `--shortcode` is given (VERIFY which one
+Safaricom expects). Payments missed while the server was down can be recovered from the last
+48 hours with Pull Transactions (production only: register once with
+`daraja_register <channel> --pull --nominated-number 07XXXXXXXX`, then):
+
+    docker compose exec smpay-web python manage.py pull_transactions mpesa_paybill --hours 6
+
+It only adds payments that are missing; running it twice changes nothing.
 
 ## How the two apps share the VPS
 
@@ -139,7 +159,7 @@ Locked out or forgot the password? Run the same command with `--reset`.
 ## Sweep timer
 
 Resolves payments whose callback never came: asks the provider, marks UNCONFIRMED, and
-retries early callbacks. Install once, after the first deploy, as a user with sudo:
+retries early callbacks. It also releases held manual payments that no push can explain. Install once, after the first deploy, as a user with sudo:
 
     sudo cp /opt/smpay/systemd/smpay-sweep.service /opt/smpay/systemd/smpay-sweep.timer /etc/systemd/system/
     sudo systemctl daemon-reload

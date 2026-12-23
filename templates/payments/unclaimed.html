@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Unclaimed · Till helper{% endblock %}
+{% block content %}
+<h1>Paid by customer, not settled</h1>
+<p class="muted">Money the customer sent to the till or paybill without a push. Find the sale, open the payment and settle it. Each one can be settled once.</p>
+<form method="get" class="filters">
+  {{ form.q.as_field_group }}
+  {{ form.day.as_field_group }}
+  <button type="submit">Search</button>
+</form>
+<div id="unclaimed-rows" hx-get="{% url 'payments:unclaimed_rows' %}?{{ query }}" hx-trigger="every 10s" hx-swap="innerHTML">
+  {% include "payments/_unclaimed_rows.html" %}
+</div>
+
+{% if simulate_form %}
+<div class="simulate">
+  <p><strong>TEST MODE:</strong> a customer pays without a push</p>
+  <form method="post" action="{% url 'payments:simulate_notice' %}" class="stack">
+    {% csrf_token %}
+    {% include "form_fields.html" with form=simulate_form %}
+    <button type="submit">Customer pays</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

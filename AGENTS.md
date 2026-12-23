@@ -137,6 +137,8 @@ The full list is in `deploy/.env.example`. Settings for the KCB channel come fir
 - Callback checks: secret path, Safaricom IP allow-list (VERIFY current list), known request ID, matching amount.
 - VERIFY: whether query returns the receipt (assume not), result codes, what C2B sends as phone number, callback URL restrictions.
 - Confirmed 2026-12-23 from the portal docs (saved in `docs/daraja/`, not committed): token, STK request and callback fields, TransactionType per channel, AccountReference 12 / TransactionDesc 13 characters, query returns ResultCode and no receipt, result codes 0, 1, 1001, 1019, 1025, 1032, 1037, 2001, 9999. Not in the docs: callback source IPs (ask Safaricom; required for production), the reply to a callback, the query's in-progress answer (treated as still pending), and the till BusinessShortCode (still VERIFY).
+- C2B and Pull Transactions, from the same docs: register URL v2 (ShortCode, ResponseType, ConfirmationURL, ValidationURL), confirmation fields (TransID, TransTime, TransAmount whole shillings, BusinessShortCode, masked MSISDN like `2547 ***** 126`), URLs must avoid the words mpesa, safaricom, exe, cmd, sql, query; registration is one-time in production. Pull: register (1000 / 1001), query by ShortCode, StartDate, EndDate, OffSetValue, last 48 hours, production only. VERIFY: the reply to a confirmation (we send ResultCode 0), the shortcode a till uses for C2B, the time zone of TransTime, trxDate and the Pull dates (Kenyan time assumed), what is sent to the Pull CallBackURL (kept unprocessed for reading).
+- Matching (7.5) as built: a notice whose receipt is already on a payment changes nothing. A new manual payment is held (not claimable) while a push on the same channel for the same amount, sent before it in the last 24 hours, is still open or paid without a receipt. When that push's result brings the same receipt, the two are merged: the push keeps the receipt and stays reserved for its cashier; the manual row is kept, marked merged, never claimable and must be left out of totals. The hold is released automatically when no such push remains; otherwise an admin merges or releases it with a reason.
 
 ### 7.3 KCB Buni
 
@@ -267,9 +269,9 @@ Done when: with callbacks switched off, payments still resolve or are clearly fl
 Done when: sandbox success, cancel and wrong PIN end in the right state, and KCB tests still pass.
 
 ### Phase 6: Manual payments
-- [ ] KCB IPN with signature check (first)
-- [ ] C2B confirmation and URL registration command, Pull Transactions recovery
-- [ ] Matching (7.5), unclaimed screen
+- [ ] KCB IPN with signature check (first). Deferred with phase 3: the Buni portal is down.
+- [x] C2B confirmation and URL registration command, Pull Transactions recovery
+- [x] Matching (7.5), unclaimed screen
 
 Done when: a manual payment appears once, is claimable once, and no payment is duplicated.
 
@@ -313,3 +315,4 @@ Done when: the pilot week reconciles with no unexplained shillings.
 | 2026-12-23 | 3 | Deferred by the owner: KCB Buni portal down. |
 | 2026-12-23 | 4 | Built on branch `phase-4-sweep` (stacked on phase 2). Owner: UNCONFIRMED means the answer is not known yet and should normally clear within a minute by asking the provider. Sweep (every minute, systemd timer): asks after 30 s, UNCONFIRMED after 90 s, keeps asking for 24 h, never re-sends; INITIATING stuck 2 min becomes UNCONFIRMED; early callbacks retried. A query saying paid marks PAID without a receipt; a later callback adds it. "Check status now" button. Admin unresolved list and decisions (failed, or paid with receipt and amount received), reason required and audited. Dev port moved to 8090 (Windows reserved 8742); dev database reset. 119 tests pass. Not yet deployed. |
 | 2026-12-23 | 5 | Built on branch `phase-5-daraja` (stacked on phase 4) from the official portal docs, read through the portal's own data endpoint. Daraja provider for till and paybill: cached token, STK push, query, callback parsing; `/hooks/{secret}/d/stk` saves raw first, checks the secret, Safaricom addresses when listed, known request id and amount. Production needs DARAJA_CALLBACK_IPS. `daraja_check` command tests credentials. Tests use the documentation's own samples; 149 pass. Owner chose to wait for the domain for live sandbox callbacks, so the done-when sandbox runs are still to do. |
+| 2026-12-23 | 6 | Built on branch `phase-6-manual` (stacked on phase 5) from the official C2B and Pull Transactions docs. KCB IPN deferred with phase 3. `/hooks/{secret}/d/c2b` confirmation (plus validation and Pull callback endpoints that only keep the body); manual payments merged by receipt, held while a matching push is open, merged automatically when the push's result shows the same receipt, admin merge or release with reason. Unclaimed screen (refreshes every 10 s, search, TEST MODE "customer pays"). `daraja_register` (C2B URLs, Pull) and `pull_transactions` commands. Migration adds `merged_into`, two flags and a wider phone field (compatible with phase 5). 192 tests pass. Not yet deployed. |

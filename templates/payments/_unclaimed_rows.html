@@ -1,0 +1,16 @@
+{% load money %}
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Paid</th><th>Amount</th><th>Phone</th><th>Channel</th><th>Receipt</th><th></th></tr></thead>
+  <tbody>{% for p in rows %}
+  <tr>
+    <td data-label="Paid"><a href="{% url 'payments:detail' p.pk %}">{{ p.paid_at|default:p.created_at|date:"d M H:i" }}</a></td>
+    <td data-label="Amount" class="amount">{{ p.amount|shillings }}</td>
+    <td data-label="Phone">{{ p.phone|masked }}</td>
+    <td data-label="Channel">{{ p.get_channel_display }}</td>
+    <td data-label="Receipt">{{ p.receipt }}</td>
+    <td data-label="">{% if p.flag %}<span class="tag warn">Held for admin</span>{% else %}<a href="{% url 'payments:detail' p.pk %}">Settle</a>{% endif %}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6">Nothing waiting.</td></tr>
+  {% endfor %}</tbody>
+</table></div>
