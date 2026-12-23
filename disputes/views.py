@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.permissions import admin_required
+from core.ratelimit import limit
 from payments import services as payment_services
 from payments.models import Payment
 
@@ -12,6 +13,7 @@ from .forms import DecideForm, RaiseDisputeForm
 from .models import Dispute
 
 
+@limit("dispute", rate=10, per=600)
 @require_POST
 def raise_dispute(request, payment_id):
     payment = get_object_or_404(Payment, pk=payment_id)

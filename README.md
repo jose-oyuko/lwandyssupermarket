@@ -169,6 +169,66 @@ retries early callbacks. It also releases held manual payments that no push can 
 
 The unit files are copied to `/opt/smpay/systemd/` by every deploy.
 
+## Alerts (Telegram)
+
+1. In Telegram, message **@BotFather**, send `/newbot`, follow the steps and copy the token.
+2. Send any message to your new bot, then open
+   `https://api.telegram.org/bot<token>/getUpdates` in a browser and copy `"chat":{"id":...}`.
+3. On the server, add both to `/opt/smpay/.env` (`TELEGRAM_BOT_TOKEN=`, `TELEGRAM_CHAT_ID=`)
+   and redeploy (or `docker compose ... up -d`) so the app reads them.
+4. In GitHub, add the same two values as repository **secrets** `TELEGRAM_BOT_TOKEN` and
+   `TELEGRAM_CHAT_ID`, and a repository **variable** `MONITOR_URL` = `https://pay.<domain>`.
+   The Monitor workflow then checks `/healthz/full` every 15 minutes from outside the server.
+
+What alerts you: payments unconfirmed for 10 minutes, payments needing an admin decision,
+provider messages that matched no payment (each repeated every 6 hours while unchanged),
+site down or sweep stopped (from GitHub), a failed deploy, a failed backup, and the weekly
+restore test (also when it passes, so silence means something is wrong).
+
+## Backups (Backblaze B2)
+
+Every night at 02:30 the server dumps the database, encrypts it with a passphrase and copies it
+to B2 (14 copies also stay on the server). Every Sunday at 03:30 the newest B2 copy is
+restored into a throwaway database to prove it works.
+
+1. In Backblaze: create a **private** bucket (e.g. `lwandys-smpay-backups`). Under Lifecycle
+   Settings choose "Keep only the last version" or a custom rule hiding files after 90 days.
+2. Create an **application key** for that bucket only, with read and write (no delete).
+3. On the server, as a user with sudo:
+
+       sudo apt install -y rclone gnupg
+       sudo -u deploy cp /opt/smpay/backup.env.example /opt/smpay/backup.env
+       sudo -u deploy chmod 600 /opt/smpay/backup.env
+       sudo -u deploy nano /opt/smpay/backup.env      # key id, key, bucket, passphrase
+
+   Store the passphrase in your password manager too. Without it no backup can be opened.
+4. Install the timers and run each once by hand:
+
+       sudo cp /opt/smpay/systemd/smpay-backup.* /opt/smpay/systemd/smpay-restore-test.* /etc/systemd/system/
+       sudo systemctl daemon-reload
+       sudo systemctl enable --now smpay-backup.timer smpay-restore-test.timer
+       sudo systemctl start smpay-backup.service && journalctl -u smpay-backup -n 5
+       sudo systemctl start smpay-restore-test.service && journalctl -u smpay-restore-test -n 5
+
+   The restore test should end with "Restore test OK" (and send it to Telegram).
+
+To restore for real (e.g. a new server): install as in "One-time server setup", copy a backup
+from B2 with `rclone`, decrypt it with
+`gpg --decrypt -o restore.dump nightly-....dump.gpg`, start only the database
+(`docker compose ... up -d smpay-db`), then
+`docker compose ... exec -T smpay-db pg_restore -U smpay -d smpay --clean --if-exists --no-owner < restore.dump`
+and deploy as usual.
+
+## Security notes
+
+- Rate limits (per user, or per address before login): login 20 per 10 minutes on top of the
+  5-failure account lock, PIN unlock 10 per 5 minutes, pushes 12 per minute, status checks 10 per
+  minute, settles 30 per minute, disputes 10 per 10 minutes.
+- HSTS is one year. The app sees the caller's real address because Caddy replaces any
+  `X-Forwarded-For` it receives from the internet and Uvicorn trusts Caddy's. The Safaricom
+  address list and the rate limits depend on that; keep `trusted_proxies` out of the Caddy
+  config unless a CDN is put in front.
+
 ## Rollback
 
     /opt/smpay/deploy.sh ghcr.io/<owner>/<repo>:<older commit sha>

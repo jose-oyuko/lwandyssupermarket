@@ -15,8 +15,10 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
-SECURE_HSTS_SECONDS = 3600  # raise in Phase 8, once the domain is final
-SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W008", "security.W021"]
+SECURE_HSTS_SECONDS = 31536000  # one year (Phase 8); not preloaded
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True  # only names under the app's own host
+# W008: Caddy redirects HTTP to HTTPS. W021: no HSTS preload list on purpose.
+SILENCED_SYSTEM_CHECKS = ["security.W008", "security.W021"]
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

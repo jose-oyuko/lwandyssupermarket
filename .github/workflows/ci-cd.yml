@@ -89,11 +89,14 @@ jobs:
           (umask 077; printf '%s\n' "$KEY" > ~/.ssh/id_ed25519)
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
       - name: Copy deploy files
-        run: scp -r deploy/compose.yaml deploy/compose.caddynet.yaml deploy/deploy.sh deploy/systemd "$HOST:/opt/smpay/"
+        run: >-
+          scp -r deploy/compose.yaml deploy/compose.caddynet.yaml deploy/deploy.sh deploy/alert.sh
+          deploy/backup.sh deploy/restore-test.sh deploy/backup.env.example deploy/systemd
+          "$HOST:/opt/smpay/"
       - name: Deploy
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
           echo "$TOKEN" | ssh "$HOST" "docker login ghcr.io -u '$ACTOR' --password-stdin"
-          ssh "$HOST" "trap 'docker logout ghcr.io' EXIT; /opt/smpay/deploy.sh '$IMAGE'"
+          ssh "$HOST" "trap 'docker logout ghcr.io' EXIT; bash /opt/smpay/deploy.sh '$IMAGE'"

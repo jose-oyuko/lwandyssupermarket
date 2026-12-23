@@ -12,6 +12,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from audit.service import record
+from core.ratelimit import limit
 
 from . import services, sessions
 from .forms import LoginForm, PasswordChangeForm, PinSetForm, UnlockForm, UserCreateForm
@@ -29,6 +30,7 @@ def _safe_next(request, fallback="home"):
 
 
 @login_not_required
+@limit("login", rate=20, per=600, by="ip")  # on top of the 5-failure account lockout
 @sensitive_post_parameters("password")
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -102,6 +104,7 @@ def activity_view(request):
     return HttpResponse(status=204)
 
 
+@limit("unlock", rate=10, per=300)
 @sensitive_post_parameters("pin")
 @never_cache
 @require_http_methods(["GET", "POST"])

@@ -1,0 +1,37 @@
+# Off-server check (Phase 8): every 15 minutes GitHub asks the site whether it is up and the
+# sweep is running, and sends a Telegram alert if not. Turned on by setting the repository
+# variable MONITOR_URL (e.g. https://pay.example.co.ke) and the secrets TELEGRAM_BOT_TOKEN and
+# TELEGRAM_CHAT_ID. GitHub pauses scheduled workflows after 60 days without repository
+# activity; re-enable it on the Actions tab if that happens.
+name: Monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: vars.MONITOR_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Site up and sweep running
+        env:
+          URL: ${{ vars.MONITOR_URL }}
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if body=$(curl -fsS --max-time 20 --retry 2 --retry-delay 15 --retry-all-errors "$URL/healthz/full"); then
+            echo "$body"
+            exit 0
+          fi
+          echo "Check failed: ${body:-no answer}"
+          if [ -n "$TOKEN" ] && [ -n "$CHAT" ]; then
+            printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
+              curl -sS --max-time 15 -K - -d "chat_id=$CHAT" \
+                --data-urlencode "text=Till helper: $URL is down, or the sweep has stopped (checked from GitHub)." >/dev/null
+          fi
+          exit 1

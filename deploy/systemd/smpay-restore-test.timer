@@ -1,0 +1,9 @@
+[Unit]
+Description=smpay: restore test on Sundays at 03:30 Kenyan time
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 Africa/Nairobi
+Persistent=true
+
+[Install]
+WantedBy=timers.target

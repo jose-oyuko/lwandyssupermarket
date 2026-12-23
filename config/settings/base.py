@@ -143,6 +143,14 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
 
+# Phase 8: alerts to the owner's Telegram, and when to raise them.
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+SMPAY_ALERT_UNCONFIRMED_MINUTES = 10
+SMPAY_ALERT_REPEAT_HOURS = 6
+SMPAY_SWEEP_STALE_SECONDS = 300
+SMPAY_RATE_LIMITS = True
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
