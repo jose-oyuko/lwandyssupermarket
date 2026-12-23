@@ -134,7 +134,8 @@ def resolve(request, payment_id):
                 return redirect("payments:detail", payment.pk)
             form.add_error(None, str(error))
     payment.refresh_from_db()
-    return render(request, "payments/detail.html", _panel_context(request, payment, form), status=400)
+    return render(request, "payments/detail.html", _detail_context(request, payment, resolve_form=form),
+                  status=400)
 
 
 @admin_required
@@ -161,7 +162,7 @@ def decide_hold(request, payment_id):
             return redirect("payments:detail", payment.pk)
     payment.refresh_from_db()
     return render(request, "payments/detail.html",
-                  _panel_context(request, payment, hold_form=form), status=400)
+                  _detail_context(request, payment, hold_form=form), status=400)
 
 
 def _unclaimed_rows(request):
@@ -242,10 +243,24 @@ def unresolved(request):
     })
 
 
+def _detail_context(request, payment, **forms):
+    """The full page: the live panel plus the dispute box, which stays outside the panel so
+    a status refresh does not wipe what the cashier is typing."""
+    from disputes.forms import RaiseDisputeForm
+    from disputes.models import Dispute
+
+    context = _panel_context(request, payment, **forms)
+    context["open_dispute"] = payment.disputes.filter(status=Dispute.Status.OPEN).first()
+    context["dispute_form"] = (RaiseDisputeForm()
+                               if payment.status == Status.PAID and not payment.merged_into_id
+                               else None)
+    return context
+
+
 @require_GET
 def detail(request, payment_id):
     payment = _visible_payment(request, payment_id)
-    return render(request, "payments/detail.html", _panel_context(request, payment))
+    return render(request, "payments/detail.html", _detail_context(request, payment))
 
 
 @require_GET

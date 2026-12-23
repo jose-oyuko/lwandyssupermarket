@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}Daily report · Till helper{% endblock %}
+{% block content %}
+{% with r=report %}
+<h1>Daily report, {{ r.day|date:"D d M Y" }}</h1>
+<form method="get" class="filters">
+  {{ form.day.as_field_group }}
+  <button type="submit">Show</button>
+</form>
+<p class="muted">Statement checks per channel come later, once sample statements are available.</p>
+
+<h2>Money</h2>
+<dl class="facts">
+  <dt>Paid this day</dt><dd>{{ r.paid.total|shillings }} ({{ r.paid.count }})</dd>
+  <dt>…of which settled</dt><dd>{{ r.paid_settled.total|shillings }} ({{ r.paid_settled.count }})</dd>
+  <dt>Settled this day</dt><dd>{{ r.settled.total|shillings }} ({{ r.settled.count }}), includes earlier payments</dd>
+  {% for c in r.paid_by_channel %}<dt>Paid, {{ c.channel }}</dt><dd>{{ c.total|shillings }} ({{ c.count }})</dd>{% endfor %}
+</dl>
+
+<h2>By cashier</h2>
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Cashier</th><th>Settled</th><th>Total</th><th>No POS receipt</th></tr></thead>
+  <tbody>{% for c in r.per_cashier %}
+  <tr><td data-label="Cashier"><a href="{% url 'reports:shift' %}?day={{ r.day|date:'Y-m-d' }}&cashier={{ c.claimed_by }}">{{ c.claimed_by__username }}</a></td>
+      <td data-label="Settled">{{ c.count }}</td><td data-label="Total" class="amount">{{ c.total|shillings }}</td>
+      <td data-label="No POS receipt">{{ c.without_pos }}</td></tr>
+  {% empty %}<tr><td colspan="4">Nothing settled.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2>Needs attention</h2>
+<ul class="checklist">
+  <li>Mismatches and other flags: <strong>{{ r.mismatches|length }}</strong></li>
+  <li>Held manual payments: <strong>{{ r.held|length }}</strong></li>
+  <li>Unresolved pushes: <strong>{{ r.unresolved }}</strong>{% if r.unresolved %} (<a href="{% url 'payments:unresolved' %}">check</a>){% endif %}</li>
+  <li>Paid but not settled: <strong>{{ r.unclaimed|length }}</strong></li>
+  <li>Settled without a POS receipt number: <strong>{{ r.without_pos|length }}</strong></li>
+  <li>POS receipt numbers on more than one payment: <strong>{{ r.repeated_pos|length }}</strong></li>
+  <li>Disputes: {{ r.disputes_opened }} raised this day, <a href="{% url 'disputes:list' %}">{{ r.disputes_open }} open</a></li>
+  <li>Disputes decided by an admin they involved: <strong>{{ r.self_decided|length }}</strong>{% if r.single_admin %} (there is only one active admin){% endif %}</li>
+</ul>
+
+{% if r.mismatches %}
+<h3>Mismatches and other flags</h3>
+{% include "payments/_unresolved_rows.html" with rows=r.mismatches %}
+{% endif %}
+
+{% if r.unclaimed %}
+<h3>Paid but not settled</h3>
+{% include "payments/_unresolved_rows.html" with rows=r.unclaimed %}
+{% endif %}
+
+{% if r.without_pos %}
+<h3>Settled without a POS receipt number</h3>
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Settled</th><th>Amount</th><th>Cashier</th><th>Receipt</th></tr></thead>
+  <tbody>{% for p in r.without_pos %}
+  <tr><td data-label="Settled"><a href="{% url 'payments:detail' p.pk %}">{{ p.claimed_at|date:"H:i" }}</a></td>
+      <td data-label="Amount" class="amount">{{ p.amount|shillings }}</td>
+      <td data-label="Cashier">{{ p.claimed_by.username }}</td><td data-label="Receipt">{{ p.receipt|default:"—" }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if r.repeated_pos %}
+<h3>POS receipt numbers on more than one payment</h3>
+<p class="muted">Allowed for a split payment. Check each against the POS.</p>
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>POS receipt</th><th>Payments</th><th>Total</th></tr></thead>
+  <tbody>{% for row in r.repeated_pos %}
+  <tr><td data-label="POS receipt">{{ row.pos_receipt_no }}</td>
+      <td data-label="Payments">{% for p in row.payments %}<a href="{% url 'payments:detail' p.pk %}">{{ p.amount|shillings }} ({{ p.claimed_by.username }})</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      <td data-label="Total" class="amount">{{ row.total|shillings }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if r.self_decided %}
+<h3>Disputes decided by an admin they involved</h3>
+<ul>{% for d in r.self_decided %}<li><a href="{% url 'disputes:detail' d.pk %}">Dispute #{{ d.pk }}</a> on payment #{{ d.payment_id }}: {{ d.get_decision_display }} by {{ d.resolved_by.username }}</li>{% endfor %}</ul>
+{% endif %}
+{% endwith %}
+{% endblock %}

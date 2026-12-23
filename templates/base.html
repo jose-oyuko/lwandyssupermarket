@@ -25,7 +25,10 @@
       <a href="{% url 'payments:new' %}">New</a>
       <a href="{% url 'payments:unclaimed' %}">Unclaimed</a>
       <a href="{% url 'payments:history' %}">History</a>
+      <a href="{% url 'reports:shift' %}">Shift</a>
+      <a href="{% url 'disputes:list' %}">Disputes</a>
       {% if user.is_admin %}
+      <a href="{% url 'reports:daily' %}">Daily report</a>
       <a href="{% url 'payments:unresolved' %}">Unresolved</a>
       <a href="{% url 'accounts:user_list' %}">Users</a>
       <a href="{% url 'audit:list' %}">Audit</a>

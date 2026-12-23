@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}Dispute {{ dispute.pk }} · Till helper{% endblock %}
+{% block content %}
+{% with p=dispute.payment %}
+<h1>Dispute on payment #{{ p.pk }}</h1>
+<dl class="facts">
+  <dt>Status</dt><dd>{% if dispute.is_open %}Open{% else %}{{ dispute.get_decision_display }}{% endif %}</dd>
+  <dt>Raised</dt><dd>{{ dispute.created_at|date:"d M H:i" }} by {{ dispute.raised_by.username }}</dd>
+  <dt>Reason</dt><dd>{{ dispute.reason|linebreaksbr }}</dd>
+  <dt>Payment</dt><dd><a href="{% url 'payments:detail' p.pk %}">{{ p.amount|shillings }}, {{ p.get_channel_display }}{% if p.receipt %}, {{ p.receipt }}{% endif %}</a></dd>
+  <dt>Sent by</dt><dd>{{ p.initiated_by.username|default:"customer, without a push" }}</dd>
+  <dt>Settled by</dt><dd>{% if p.claimed_by %}{{ p.claimed_by.username }}, {{ p.claimed_at|date:"d M H:i" }}{% if p.pos_receipt_no %}, POS {{ p.pos_receipt_no }}{% endif %}{% else %}not settled{% endif %}</dd>
+  {% if not dispute.is_open %}
+  <dt>Decided</dt><dd>{{ dispute.resolved_at|date:"d M H:i" }} by {{ dispute.resolved_by.username }}{% if dispute.self_decided %} <span class="tag warn">decided by an admin it involves</span>{% endif %}</dd>
+  {% if dispute.reassigned_to %}<dt>Moved to</dt><dd>{{ dispute.reassigned_to.username }}</dd>{% endif %}
+  <dt>Admin's reason</dt><dd>{{ dispute.note|linebreaksbr }}</dd>
+  {% endif %}
+</dl>
+{% endwith %}
+
+{% if waiting_for_other_admin %}
+<p class="notice">This dispute involves you, so another admin must decide it.</p>
+{% endif %}
+
+{% if form %}
+<section class="admin-box">
+  <h2>Decision</h2>
+  {% if dispute.raised_by.is_admin or dispute.payment.initiated_by.is_admin or dispute.payment.claimed_by.is_admin %}
+  <p class="muted">This dispute involves an admin. If you are that admin, your decision is flagged on the daily report.</p>
+  {% endif %}
+  <form method="post" action="{% url 'disputes:resolve' dispute.pk %}" class="stack">
+    {% csrf_token %}
+    {% include "form_fields.html" %}
+    <button type="submit">Save decision</button>
+  </form>
+</section>
+{% endif %}
+<p><a href="{% url 'disputes:list' %}">All disputes</a></p>
+{% endblock %}

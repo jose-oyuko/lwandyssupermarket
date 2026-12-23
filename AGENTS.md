@@ -276,9 +276,9 @@ Done when: sandbox success, cancel and wrong PIN end in the right state, and KCB
 Done when: a manual payment appears once, is claimable once, and no payment is duplicated.
 
 ### Phase 7: Shifts, disputes, reports
-- [ ] Shift totals, disputes, reassignment
-- [ ] Statement upload per channel (ask the owner for a sample file of each)
-- [ ] Daily report: mismatches, unclaimed, claims without receipt number, repeated receipt numbers
+- [x] Shift totals, disputes, reassignment
+- [ ] Statement upload per channel (ask the owner for a sample file of each). Waiting for the owner's sample files.
+- [x] Daily report: mismatches, unclaimed, claims without receipt number, repeated receipt numbers (statement mismatches come with the upload)
 
 Done when: a seeded statement with known errors is reported correctly.
 
@@ -297,7 +297,7 @@ Done when: the pilot week reconciles with no unexplained shillings.
 
 - [ ] Is the KCB paybill the shared 522522 with an account number, or the business's own shortcode?
 - [ ] Store number and till number for the M-Pesa till?
-- [ ] Is there a second admin for disputes involving the admin?
+- [x] Is there a second admin for disputes involving the admin? One or more. With another active admin, they decide; with only one, that admin decides and it is flagged on the daily report.
 - [ ] Who has the M-PESA Business Portal admin or manager username?
 - [ ] Domain name, before live callback URLs are registered?
 - [x] Does Caddy on the VPS run in Docker or on the host? Docker, in the trading app's compose project (see CLAUDE.md).
@@ -316,3 +316,4 @@ Done when: the pilot week reconciles with no unexplained shillings.
 | 2026-12-23 | 4 | Built on branch `phase-4-sweep` (stacked on phase 2). Owner: UNCONFIRMED means the answer is not known yet and should normally clear within a minute by asking the provider. Sweep (every minute, systemd timer): asks after 30 s, UNCONFIRMED after 90 s, keeps asking for 24 h, never re-sends; INITIATING stuck 2 min becomes UNCONFIRMED; early callbacks retried. A query saying paid marks PAID without a receipt; a later callback adds it. "Check status now" button. Admin unresolved list and decisions (failed, or paid with receipt and amount received), reason required and audited. Dev port moved to 8090 (Windows reserved 8742); dev database reset. 119 tests pass. Not yet deployed. |
 | 2026-12-23 | 5 | Built on branch `phase-5-daraja` (stacked on phase 4) from the official portal docs, read through the portal's own data endpoint. Daraja provider for till and paybill: cached token, STK push, query, callback parsing; `/hooks/{secret}/d/stk` saves raw first, checks the secret, Safaricom addresses when listed, known request id and amount. Production needs DARAJA_CALLBACK_IPS. `daraja_check` command tests credentials. Tests use the documentation's own samples; 149 pass. Owner chose to wait for the domain for live sandbox callbacks, so the done-when sandbox runs are still to do. |
 | 2026-12-23 | 6 | Built on branch `phase-6-manual` (stacked on phase 5) from the official C2B and Pull Transactions docs. KCB IPN deferred with phase 3. `/hooks/{secret}/d/c2b` confirmation (plus validation and Pull callback endpoints that only keep the body); manual payments merged by receipt, held while a matching push is open, merged automatically when the push's result shows the same receipt, admin merge or release with reason. Unclaimed screen (refreshes every 10 s, search, TEST MODE "customer pays"). `daraja_register` (C2B URLs, Pull) and `pull_transactions` commands. Migration adds `merged_into`, two flags and a wider phone field (compatible with phase 5). 192 tests pass. Not yet deployed. |
+| 2026-12-23 | 7 | Built on branch `phase-7-reports` (stacked on phase 6). Owner: a shift is a cashier's day (midnight to midnight, Kenyan time); dispute decisions are move to another cashier, release the settlement, or reject; one or more admins (rule 12 as written). Disputes (one open per payment, never deleted, decided with a reason, audited): moving a settled payment changes who settled it; moving an unsettled push changes whose it is to settle. Shift page (own day; admin picks anyone) and admin daily report (paid, settled, per cashier, flags, held, unresolved, unsettled, no POS number, repeated POS numbers, self-decided disputes). Merged copies never counted. Statement upload waits for sample files. 221 tests pass. Not yet deployed. |

@@ -15,6 +15,8 @@ INSTALLED_APPS = [
     "accounts",
     "audit",
     "payments",
+    "disputes",
+    "reports",
     "core",
 ]
 
