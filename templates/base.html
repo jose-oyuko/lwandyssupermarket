@@ -3,12 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}Till helper{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/app.js' %}" defer></script>
 </head>
-<body>
-  <main>{% block content %}{% endblock %}</main>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+  {% if user.is_authenticated %}{% block session_attrs %}
+  data-idle-seconds="{{ idle_lock_seconds }}"
+  data-lock-url="{% url 'accounts:lock' %}"
+  data-activity-url="{% url 'accounts:activity' %}"
+  data-unlock-url="{% url 'accounts:unlock' %}"{% endblock %}{% endif %}>
+  {% if user.is_authenticated %}
+  <header class="bar">
+    <a href="{% url 'home' %}" class="brand">Till helper</a>
+    <nav>
+      {% if user.is_admin %}
+      <a href="{% url 'accounts:user_list' %}">Users</a>
+      <a href="{% url 'audit:list' %}">Audit</a>
+      {% endif %}
+      <form method="post" action="{% url 'accounts:logout' %}" class="inline">
+        {% csrf_token %}<button type="submit" class="link">Log out</button>
+      </form>
+    </nav>
+  </header>
+  {% endif %}
+  <main>
+    {% for message in messages %}
+    <p class="notice {{ message.tags }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="muted">Live connection: <span id="live">connecting…</span></footer>
 </body>
 </html>

@@ -233,9 +233,9 @@ Every phase also requires: tests pass in CI, deployed to the VPS, existing app s
 Done when: a push to `main` deploys itself and the site shows "Live connection: working".
 
 ### Phase 1: Accounts and audit
-- [ ] Roles and lockout fields on the existing custom user
-- [ ] Login, forced password change, lockout, PIN lock
-- [ ] Admin user management, audit log, command to create the first admin
+- [x] Roles and lockout fields on the existing custom user
+- [x] Login, forced password change, lockout, PIN lock
+- [x] Admin user management, audit log, command to create the first admin
 
 Done when: section 8 is tested and a disabled user loses access at once.
 
@@ -305,3 +305,4 @@ Done when: the pilot week reconciles with no unexplained shillings.
 | 2026-12-21 | Planning | Plan written |
 | 2026-12-22 | 0 | Docker and CI/CD moved first, KCB prioritised, websockets added, 6-character passwords. Skeleton built; 4 tests pass locally. Image build and deploy not yet run. |
 | 2026-12-22 | 0 | README and deploy examples switched to the shared `web-proxy` network with the trading app's Docker Caddy. Tests, migration check and prod deploy check pass in Docker. `main` created so CI runs. Server setup and first deploy still with the owner. |
+| 2026-12-23 | 1 | Owner approved starting Phase 1 while Phase 0's deploy waits for the domain. Accounts and audit built on branch `phase-1-accounts`: roles, login lockout (5 failures, 15 min, admin reset unlocks), forced password change, PIN (4-6 digits) screen lock after 2 idle min with 3 tries, 12-hour sessions, admin user screens, insert-only audit log (DB trigger), `create_admin` command. 45 tests pass. Not yet deployed. |

@@ -13,8 +13,9 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
 
-    def test_home_renders(self):
-        self.assertContains(self.client.get("/"), "Live connection")
+    def test_login_page_shows_live_connection(self):
+        # Every page has the indicator; the login page is the one anyone can open.
+        self.assertContains(self.client.get("/login"), "Live connection")
 
 
 class WebsocketTests(SimpleTestCase):

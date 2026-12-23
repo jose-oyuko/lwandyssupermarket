@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Till helper</h1>
-<p>Live connection: <strong id="live">connecting…</strong></p>
+<h1>Hello, {{ user.first_name|default:user.username }}</h1>
+<p class="muted">Signed in as {{ user.get_role_display|lower }}.</p>
+<p>Payments arrive in the next phase.</p>
+<p><a href="{% url 'accounts:password_change' %}">Change password</a> ·
+   <a href="{% url 'accounts:pin' %}">Change PIN</a></p>
 <p class="muted">Version {{ version }}</p>
 {% endblock %}

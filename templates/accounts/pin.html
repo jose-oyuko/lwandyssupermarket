@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}PIN · Till helper{% endblock %}
+{% block content %}
+<h1>{% if had_pin %}Change PIN{% else %}Set your PIN{% endif %}</h1>
+<p>The screen locks after 2 idle minutes. Your PIN (4 to 6 digits) unlocks it.
+   After 3 wrong PINs you must log in with your password again.</p>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% include "form_fields.html" %}
+  <button type="submit" class="primary">Save PIN</button>
+</form>
+{% endblock %}

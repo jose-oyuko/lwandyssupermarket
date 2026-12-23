@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Locked · Till helper{% endblock %}
+{% block session_attrs %}{% endblock %}
+{% block content %}
+<h1>Screen locked</h1>
+<p>{{ user.first_name|default:user.username }}, enter your PIN to carry on.</p>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% include "form_fields.html" %}
+  <button type="submit" class="primary">Unlock</button>
+</form>
+<form method="post" action="{% url 'accounts:logout' %}">
+  {% csrf_token %}<button type="submit" class="link">Not you? Log out</button>
+</form>
+{% endblock %}

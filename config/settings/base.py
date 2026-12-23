@@ -13,6 +13,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "channels",
     "accounts",
+    "audit",
     "core",
 ]
 
@@ -23,7 +24,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Every view needs a login unless marked @login_not_required.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "accounts.middleware.SessionGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -40,6 +44,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "accounts.context_processors.session_settings",
             ]
         },
     }
@@ -63,6 +68,24 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
+
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "home"
+
+# Section 8: sessions end 12 hours after login; cookies are HttpOnly and SameSite.
+SESSION_COOKIE_AGE = 12 * 60 * 60
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = True  # pages send the token from a meta tag instead
+CSRF_COOKIE_SAMESITE = "Lax"
+
+SMPAY_LOGIN_MAX_FAILURES = 5
+SMPAY_LOGIN_LOCK_MINUTES = 15  # an admin can unlock sooner with a password reset
+SMPAY_IDLE_LOCK_SECONDS = 2 * 60
+# The server locks a little later than the screen, as a backstop for a closed or frozen tab.
+SMPAY_IDLE_LOCK_GRACE_SECONDS = 30
+SMPAY_PIN_MAX_FAILURES = 3
+SMPAY_SESSION_MAX_SECONDS = SESSION_COOKIE_AGE
 
 LANGUAGE_CODE = "en-gb"
 TIME_ZONE = "Africa/Nairobi"

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Users · Till helper{% endblock %}
+{% block content %}
+<h1>Users</h1>
+
+<ul class="cards">
+  {% for u in users %}
+  <li class="card{% if not u.is_active %} off{% endif %}">
+    <div>
+      <strong>{{ u.username }}</strong>{% if u.first_name %} · {{ u.first_name }}{% endif %}
+      <span class="tag">{{ u.get_role_display }}</span>
+      {% if not u.is_active %}<span class="tag warn">Disabled</span>{% endif %}
+      {% if u.is_locked %}<span class="tag warn">Locked</span>{% endif %}
+      {% if u.must_change_password %}<span class="tag">Temporary password</span>{% endif %}
+    </div>
+    {% if u.pk != user.pk %}
+    <div class="actions">
+      {% if u.is_active %}
+      <form method="post" action="{% url 'accounts:user_disable' u.pk %}">{% csrf_token %}
+        <button type="submit" onclick="return confirm('Disable {{ u.username|escapejs }}? They are logged out at once.')">Disable</button></form>
+      {% else %}
+      <form method="post" action="{% url 'accounts:user_enable' u.pk %}">{% csrf_token %}
+        <button type="submit">Enable</button></form>
+      {% endif %}
+      <form method="post" action="{% url 'accounts:user_reset' u.pk %}">{% csrf_token %}
+        <button type="submit" onclick="return confirm('Reset {{ u.username|escapejs }}? They get a new temporary password, their PIN is cleared and they are logged out.')">Reset password</button></form>
+    </div>
+    {% else %}
+    <p class="muted">This is you.</p>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+
+<h2>Add a user</h2>
+<form method="post" action="{% url 'accounts:user_create' %}" class="stack">
+  {% csrf_token %}
+  {% include "form_fields.html" %}
+  <button type="submit" class="primary">Add user</button>
+</form>
+{% endblock %}

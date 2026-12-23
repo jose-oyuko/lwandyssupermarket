@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Log in · Till helper{% endblock %}
+{% block content %}
+<h1>Log in</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% include "form_fields.html" %}
+  <button type="submit" class="primary">Log in</button>
+</form>
+{% endblock %}
