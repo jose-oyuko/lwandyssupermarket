@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}Unresolved · Till helper{% endblock %}
+{% block content %}
+<h1>Unresolved payments</h1>
+<p class="muted">Pushes are checked with the provider every minute for 24 hours.
+   Open a payment to check it now or to record a decision.</p>
+
+<h2>Needs a decision ({{ flagged|length }})</h2>
+<p class="muted">Never settled automatically: the amount differs, the receipt is missing or already used.</p>
+{% include "payments/_unresolved_rows.html" with rows=flagged %}
+
+<h2>Unconfirmed ({{ unconfirmed|length }})</h2>
+<p class="muted">No clear answer from the provider. The customer's phone is blocked for new pushes until this is resolved.</p>
+{% include "payments/_unresolved_rows.html" with rows=unconfirmed %}
+
+<h2>Waiting ({{ waiting|length }})</h2>
+<p class="muted">Sent in the last minute or two; usually resolve on their own.</p>
+{% include "payments/_unresolved_rows.html" with rows=waiting %}
+
+<h2>Callbacks not matched ({{ unmatched|length }})</h2>
+{% if unmatched %}
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Received</th><th>Provider</th><th>Kind</th><th>Problem</th></tr></thead>
+  <tbody>{% for raw in unmatched %}
+  <tr><td data-label="Received">{{ raw.received_at|date:"d M H:i:s" }}</td>
+      <td data-label="Provider">{{ raw.provider }}</td><td data-label="Kind">{{ raw.kind }}</td>
+      <td data-label="Problem">{{ raw.error|truncatechars:120 }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p>None.</p>{% endif %}
+{% endblock %}

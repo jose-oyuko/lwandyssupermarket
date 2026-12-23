@@ -112,6 +112,12 @@ PAYMENT_CHANNEL_SETTINGS = {
         "MPESA_TILL_NUMBER", "MPESA_TILL_PASSKEY",
     )
 }
+# Missing callbacks (phase 4). A customer normally answers the prompt within a minute.
+SMPAY_QUERY_AFTER_SECONDS = 30  # first status question to the provider
+SMPAY_PENDING_TIMEOUT_SECONDS = 90  # still no answer: UNCONFIRMED (still asked each minute)
+SMPAY_INITIATING_TIMEOUT_SECONDS = 120  # interrupted while sending: UNCONFIRMED, never re-sent
+SMPAY_QUERY_WINDOW_HOURS = 24  # after this, stop asking and leave it to an admin
+
 # VERIFY with each provider: the largest single payment they accept.
 SMPAY_MAX_AMOUNT = int(os.environ.get("SMPAY_MAX_AMOUNT", "250000"))
 

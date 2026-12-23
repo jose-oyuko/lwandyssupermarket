@@ -8,9 +8,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import channels, services
-from .forms import ClaimForm, HistoryFilterForm, NewPaymentForm
-from .models import Payment, Status
+from accounts.permissions import admin_required
+
+from . import channels, jobs, services
+from .forms import ClaimForm, HistoryFilterForm, NewPaymentForm, ResolveForm
+from .models import Payment, RawCallback, Status
 from .providers.fake import FakeProvider
 
 
@@ -57,13 +59,84 @@ def send_stk(request):
     return render(request, "payments/new.html", {"form": form, "enabled": enabled}, status=400)
 
 
-def _panel_context(request, payment):
+def _resolvable(payment):
+    return payment.status in services.OPEN_FOR_CHECK or (
+        payment.status == Status.FAILED and bool(payment.flag))
+
+
+def _panel_context(request, payment, resolve_form=None):
+    is_admin = request.user.is_admin
     return {
         "payment": payment,
         "can_claim": payment.can_be_claimed_by(request.user),
         "claim_form": ClaimForm(initial={"pos_receipt_no": payment.pos_receipt_no}),
         "can_simulate": channels.is_test_mode() and payment.status != Status.PAID,
+        "can_check": payment.status in (Status.PENDING, Status.UNCONFIRMED) and not payment.flag,
+        "resolve_form": (resolve_form or ResolveForm(initial={
+            "amount": payment.reported_amount or payment.amount}))
+        if is_admin and _resolvable(payment) else None,
     }
+
+
+CHECK_MESSAGES = {
+    jobs.RESOLVED_PAID: "The provider says it is paid.",
+    jobs.RESOLVED_FAILED: "The provider says it failed. No money was taken.",
+    jobs.NOW_UNCONFIRMED: "Still no answer. Marked unconfirmed for an admin to check.",
+    jobs.STILL_WAITING: "No answer yet. The customer may still be entering their PIN.",
+    jobs.CANNOT_ASK: "This channel cannot be asked. Wait for its callback or ask an admin.",
+    jobs.SKIPPED: "Nothing to check.",
+}
+
+
+@require_POST
+def check_now(request, payment_id):
+    """Ask the provider for the status now, instead of waiting for the next sweep."""
+    payment = _visible_payment(request, payment_id)
+    result = jobs.check_payment(payment.pk, actor=request.user)
+    messages.info(request, CHECK_MESSAGES[result])
+    return redirect("payments:detail", payment.pk)
+
+
+@admin_required
+@require_POST
+def resolve(request, payment_id):
+    payment = _visible_payment(request, payment_id)
+    form = ResolveForm(request.POST)
+    if form.is_valid():
+        data = form.cleaned_data
+        try:
+            if data["decision"] == "paid":
+                services.resolve_paid(payment_id=payment.pk, admin=request.user,
+                                      receipt=data["receipt"], amount=data["amount"],
+                                      reason=data["reason"], request=request)
+            else:
+                services.resolve_failed(payment_id=payment.pk, admin=request.user,
+                                        reason=data["reason"], request=request)
+            messages.success(request, "Decision saved.")
+            return redirect("payments:detail", payment.pk)
+        except services.ResolveError as error:
+            if not _resolvable(Payment.objects.get(pk=payment.pk)):
+                messages.error(request, f"Not saved: {error}")
+                return redirect("payments:detail", payment.pk)
+            form.add_error(None, str(error))
+    payment.refresh_from_db()
+    return render(request, "payments/detail.html", _panel_context(request, payment, form), status=400)
+
+
+@admin_required
+@require_GET
+def unresolved(request):
+    open_ = Payment.objects.select_related("initiated_by").filter(
+        status__in=services.OPEN_FOR_CHECK).order_by("created_at")
+    flagged_failed = Payment.objects.select_related("initiated_by").filter(
+        status=Status.FAILED).exclude(flag="").order_by("created_at")
+    unmatched = RawCallback.objects.filter(processed_at__isnull=True).order_by("-received_at")[:50]
+    return render(request, "payments/unresolved.html", {
+        "flagged": [p for p in open_ if p.flag] + list(flagged_failed),
+        "unconfirmed": [p for p in open_ if not p.flag and p.status == Status.UNCONFIRMED],
+        "waiting": [p for p in open_ if not p.flag and p.status != Status.UNCONFIRMED],
+        "unmatched": unmatched,
+    })
 
 
 @require_GET

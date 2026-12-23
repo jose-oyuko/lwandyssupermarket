@@ -19,6 +19,7 @@ from .providers import base
 log = logging.getLogger(__name__)
 
 NOTIFY_CHANNEL = "smpay_payment"
+OPEN_FOR_CHECK = [Status.INITIATING, Status.PENDING, Status.UNCONFIRMED]
 
 
 class PhoneBusy(Exception):
@@ -41,7 +42,7 @@ def notify(payment):
                        [NOTIFY_CHANNEL, json.dumps({"id": payment.pk, "status": payment.status})])
 
 
-def _move(payment, to, *, actor=None, request=None, **fields):
+def move(payment, to, *, actor=None, request=None, **fields):
     """Change status. The caller holds the row lock (select_for_update) inside a transaction."""
     if to not in TRANSITIONS[payment.status]:
         raise ValueError(f"Payment {payment.pk}: {payment.status} -> {to} is not allowed.")
@@ -65,7 +66,7 @@ def _flag(payment, flag, **fields):
     for name, value in fields.items():
         setattr(payment, name, value)
     if payment.status in (Status.INITIATING, Status.PENDING):
-        _move(payment, Status.UNCONFIRMED, flag=flag, **fields)
+        move(payment, Status.UNCONFIRMED, flag=flag, **fields)
     else:
         payment.save(update_fields=["flag", "updated_at", *fields])
         notify(payment)
@@ -118,11 +119,11 @@ def start_stk(*, user, channel, amount, phone, form_token, pos_receipt_no=None, 
         payment = Payment.objects.select_for_update().get(pk=payment.pk)
         if payment.status == Status.INITIATING:
             if result.outcome == base.ACCEPTED and result.request_id:
-                _move(payment, Status.PENDING, request_id=result.request_id)
+                move(payment, Status.PENDING, request_id=result.request_id)
             elif result.outcome == base.REJECTED:
-                _move(payment, Status.FAILED, result_code=result.result_code)
+                move(payment, Status.FAILED, result_code=result.result_code)
             else:
-                _move(payment, Status.UNCONFIRMED, result_code=result.result_code)
+                move(payment, Status.UNCONFIRMED, result_code=result.result_code)
     return payment
 
 
@@ -151,6 +152,13 @@ def apply_stk_result(result, provider_name):
             if payment.status == Status.PAID:
                 if payment.receipt == result.receipt:
                     return payment, "duplicate"
+                if (payment.receipt is None and result.receipt and result.amount == payment.amount
+                        and not Payment.objects.filter(receipt=result.receipt).exists()):
+                    # Marked paid by a status query, which gives no receipt; now we have it.
+                    payment.receipt = result.receipt
+                    payment.save(update_fields=["receipt", "updated_at"])
+                    record("payment_receipt_added", obj=payment, after={"receipt": result.receipt})
+                    return payment, "receipt added"
                 return payment, f"already paid with another receipt; ignored {result.receipt}"
             if result.amount != payment.amount:
                 _flag(payment, Flag.AMOUNT_MISMATCH, reported_amount=result.amount)
@@ -159,30 +167,38 @@ def apply_stk_result(result, provider_name):
             elif Payment.objects.filter(receipt=result.receipt).exclude(pk=payment.pk).exists():
                 _flag(payment, Flag.RECEIPT_CONFLICT)
             else:
-                _move(payment, Status.PAID, receipt=result.receipt, paid_at=timezone.now(),
+                move(payment, Status.PAID, receipt=result.receipt, paid_at=timezone.now(),
                       result_code=result.result_code)
             return payment, ""
 
         if result.outcome == base.FAILED:
             if payment.status in (Status.INITIATING, Status.PENDING, Status.UNCONFIRMED):
-                _move(payment, Status.FAILED, result_code=result.result_code)
+                move(payment, Status.FAILED, result_code=result.result_code)
                 return payment, ""
             return payment, f"failure ignored, payment already {payment.status}"
 
         raise ValueError(f"Unknown STK outcome {result.outcome!r}")
 
 
+UNKNOWN_REQUEST_ERROR = "No payment with request id"
+
+
 def receive_callback(provider, kind, *, body, headers=None, source_ip=None):
     """Save the raw callback first (money rule 8), then process it."""
     raw = RawCallback.objects.create(provider=provider.name, kind=kind, headers=headers or {},
                                      body=body, source_ip=source_ip)
+    return process_raw(raw, provider)
+
+
+def process_raw(raw, provider):
     try:
-        if kind != "stk":
-            raise ValueError(f"Unsupported callback kind {kind!r}")
-        payment, note = apply_stk_result(provider.parse_stk_callback(body), provider.name)
+        if raw.kind != "stk":
+            raise ValueError(f"Unsupported callback kind {raw.kind!r}")
+        payment, note = apply_stk_result(provider.parse_stk_callback(bytes(raw.body)), provider.name)
         raw.payment, raw.error, raw.processed_at = payment, note, timezone.now()
     except UnknownRequest as error:
-        raw.error = f"No payment with request id {error}"  # kept for the sweep to retry
+        # Can arrive before the initiate answer is saved; the sweep retries it.
+        raw.error = f"{UNKNOWN_REQUEST_ERROR} {error}"
     except Exception as error:
         log.exception("Callback %s could not be processed", raw.pk)
         raw.error = f"{type(error).__name__}: {error}"
@@ -195,7 +211,44 @@ def mark_unconfirmed(payment, *, actor=None, reason="no_answer"):
     with transaction.atomic():
         payment = Payment.objects.select_for_update().get(pk=payment.pk)
         if payment.status in (Status.INITIATING, Status.PENDING):
-            _move(payment, Status.UNCONFIRMED, actor=actor, result_code=reason)
+            move(payment, Status.UNCONFIRMED, actor=actor, result_code=reason)
+    return payment
+
+
+# --- Admin decisions ------------------------------------------------------------------
+
+
+class ResolveError(Exception):
+    pass
+
+
+def resolve_failed(*, payment_id, admin, reason, request=None):
+    """Admin decides no money arrived (e.g. after checking the statement)."""
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().get(pk=payment_id)
+        if payment.status not in OPEN_FOR_CHECK:
+            raise ResolveError(f"Payment is already {payment.get_status_display().lower()}.")
+        flag = payment.flag
+        move(payment, Status.FAILED, actor=admin, request=request, flag="",
+             result_code="admin_failed")
+        record("payment_resolved_failed", actor=admin, obj=payment, request=request,
+               before={"flag": flag}, after={"reason": reason})
+    return payment
+
+
+def resolve_paid(*, payment_id, admin, receipt, amount, reason, request=None):
+    """Admin confirms the money arrived, with the provider's receipt as proof."""
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().get(pk=payment_id)
+        if payment.status not in (*OPEN_FOR_CHECK, Status.FAILED):
+            raise ResolveError(f"Payment is already {payment.get_status_display().lower()}.")
+        if Payment.objects.filter(receipt=receipt).exclude(pk=payment.pk).exists():
+            raise ResolveError("That receipt is already on another payment.")
+        before = {"flag": payment.flag, "amount": payment.amount}
+        move(payment, Status.PAID, actor=admin, request=request, flag="", receipt=receipt,
+             amount=amount, paid_at=timezone.now(), result_code="admin_paid")
+        record("payment_resolved_paid", actor=admin, obj=payment, request=request,
+               before=before, after={"amount": amount, "receipt": receipt, "reason": reason})
     return payment
 
 

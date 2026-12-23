@@ -31,6 +31,24 @@
   </form>
   {% endif %}
 
+  {% if can_check %}
+  <form method="post" action="{% url 'payments:check' payment.pk %}">
+    {% csrf_token %}<button type="submit">Check status now</button>
+  </form>
+  {% endif %}
+
+  {% if resolve_form %}
+  <details class="admin-box"{% if resolve_form.errors %} open{% endif %}>
+    <summary>Admin decision</summary>
+    <p>Check the statement or the provider's portal first. Your reason is kept in the audit log.</p>
+    <form method="post" action="{% url 'payments:resolve' payment.pk %}" class="stack">
+      {% csrf_token %}
+      {% include "form_fields.html" with form=resolve_form %}
+      <button type="submit">Save decision</button>
+    </form>
+  </details>
+  {% endif %}
+
   {% if can_simulate %}
   <div class="simulate">
     <p><strong>TEST MODE:</strong> play the customer's part</p>

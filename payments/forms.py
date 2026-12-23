@@ -44,6 +44,29 @@ class ClaimForm(forms.Form):
         return self.cleaned_data["pos_receipt_no"].strip() or None
 
 
+class ResolveForm(forms.Form):
+    """Admin decision on an unresolved or flagged payment. Always with a written reason."""
+
+    decision = forms.ChoiceField(choices=[("paid", "Money arrived"), ("failed", "No money arrived")],
+                                 widget=forms.RadioSelect)
+    receipt = forms.CharField(label="Provider receipt (needed if money arrived)", max_length=40,
+                              required=False, widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    amount = forms.IntegerField(label="Amount received (KES)", min_value=1, required=False,
+                                widget=forms.NumberInput(attrs={"inputmode": "numeric"}))
+    reason = forms.CharField(label="Reason (what you checked)", min_length=5, max_length=500,
+                             widget=forms.Textarea(attrs={"rows": 2}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("decision") == "paid":
+            data["receipt"] = (data.get("receipt") or "").strip().upper()
+            if not data["receipt"]:
+                self.add_error("receipt", "Enter the receipt from the statement or the provider.")
+            if not data.get("amount"):
+                self.add_error("amount", "Enter the amount that arrived.")
+        return data
+
+
 class HistoryFilterForm(forms.Form):
     q = forms.CharField(label="Amount or receipt", required=False, max_length=40)
     day = forms.DateField(label="Day", required=False,

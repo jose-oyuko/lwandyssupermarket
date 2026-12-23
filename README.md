@@ -4,11 +4,11 @@ Plan and rules: `AGENTS.md`. Current state: Phase 0 (skeleton, Docker, CI/CD).
 
 ## Run locally
 
-    docker compose -f compose.dev.yaml up --build     # http://localhost:8742
+    docker compose -f compose.dev.yaml up --build     # http://localhost:8090
     docker compose -f compose.dev.yaml run --rm web python manage.py test
     docker compose -f compose.dev.yaml run --rm web python manage.py create_admin <username>
 
-If port 8742 is refused on Windows, Hyper-V may have reserved it
+If port 8090 is refused on Windows, Hyper-V may have reserved it
 (`netsh interface ipv4 show excludedportrange protocol=tcp`). Change the port in
 `compose.dev.yaml` to one outside those ranges.
 
@@ -125,6 +125,19 @@ After the first deploy, on the server:
 
 It prints a temporary password once. Log in, choose your own password, then set a PIN.
 Locked out or forgot the password? Run the same command with `--reset`.
+
+## Sweep timer
+
+Resolves payments whose callback never came: asks the provider, marks UNCONFIRMED, and
+retries early callbacks. Install once, after the first deploy, as a user with sudo:
+
+    sudo cp /opt/smpay/systemd/smpay-sweep.service /opt/smpay/systemd/smpay-sweep.timer /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now smpay-sweep.timer
+    systemctl list-timers smpay-sweep.timer          # next run within a minute
+    journalctl -u smpay-sweep.service -n 20          # "sweep: ..." lines, only when something changed
+
+The unit files are copied to `/opt/smpay/systemd/` by every deploy.
 
 ## Rollback
 
