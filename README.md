@@ -8,6 +8,16 @@ Plan and rules: `AGENTS.md`. Current state: Phase 0 (skeleton, Docker, CI/CD).
     docker compose -f compose.dev.yaml run --rm web python manage.py test
     docker compose -f compose.dev.yaml run --rm web python manage.py create_admin <username>
 
+If port 8742 is refused on Windows, Hyper-V may have reserved it
+(`netsh interface ipv4 show excludedportrange protocol=tcp`). Change the port in
+`compose.dev.yaml` to one outside those ranges.
+
+### Test mode
+
+With `PAYMENT_PROVIDER_MODE=fake` no money moves and every page shows a TEST MODE banner.
+`FAKE_CHANNELS` picks the channels offered. After sending a payment, the status page has
+buttons to play the customer's part: pays, cancels, wrong amount, no answer.
+
 ## How the two apps share the VPS
 
     Internet :80/:443 -> Caddy (Docker, in the trading app's compose project)

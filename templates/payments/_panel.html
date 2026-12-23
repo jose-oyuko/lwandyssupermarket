@@ -1,0 +1,51 @@
+{% load money %}
+<section class="payment" data-status="{{ payment.status }}" data-claimed="{{ payment.is_claimed|yesno:'1,0' }}">
+  <p class="status status-{{ payment.status|lower }}" role="status">
+    {% if payment.status == "PAID" and payment.is_claimed %}Paid and settled{% else %}{{ payment.get_status_display }}{% endif %}
+  </p>
+  <p class="status-help">
+    {% if payment.status == "INITIATING" %}Sending the request…
+    {% elif payment.status == "PENDING" %}Ask the customer to enter their PIN on their phone.
+    {% elif payment.status == "UNCONFIRMED" %}No clear answer yet. Do not ask the customer to pay again. An admin will check it.
+    {% elif payment.status == "FAILED" %}The customer cancelled, or the request failed. No money was taken.
+    {% elif payment.status == "PAID" and not payment.is_claimed %}Money received. Settle it to finish.
+    {% endif %}
+  </p>
+  {% if payment.flag %}<p class="notice error">Needs an admin: {{ payment.get_flag_display }}{% if payment.reported_amount %} (reported {{ payment.reported_amount|shillings }}){% endif %}.</p>{% endif %}
+
+  <dl class="facts">
+    <dt>Amount</dt><dd class="amount">{{ payment.amount|shillings }}</dd>
+    <dt>Phone</dt><dd>{{ payment.phone|masked }}</dd>
+    <dt>Channel</dt><dd>{{ payment.get_channel_display }}</dd>
+    {% if payment.receipt %}<dt>Receipt</dt><dd>{{ payment.receipt }}</dd>{% endif %}
+    {% if payment.pos_receipt_no %}<dt>POS receipt</dt><dd>{{ payment.pos_receipt_no }}</dd>{% endif %}
+    <dt>Sent</dt><dd>{{ payment.created_at|date:"d M H:i" }}{% if payment.initiated_by %} by {{ payment.initiated_by.username }}{% endif %}</dd>
+    {% if payment.is_claimed %}<dt>Settled</dt><dd>{{ payment.claimed_at|date:"d M H:i" }} by {{ payment.claimed_by.username }}</dd>{% endif %}
+  </dl>
+
+  {% if can_claim %}
+  <form method="post" action="{% url 'payments:claim' payment.pk %}" class="stack">
+    {% csrf_token %}
+    {% include "form_fields.html" with form=claim_form %}
+    <button type="submit" class="primary big">Settle</button>
+  </form>
+  {% endif %}
+
+  {% if can_simulate %}
+  <div class="simulate">
+    <p><strong>TEST MODE:</strong> play the customer's part</p>
+    <form hx-post="{% url 'payments:simulate' payment.pk %}" hx-target="#panel" hx-swap="innerHTML"
+          method="post" action="{% url 'payments:simulate' payment.pk %}" class="actions">
+      {% csrf_token %}
+      {% if payment.request_id %}
+      <button name="outcome" value="paid">Customer pays</button>
+      <button name="outcome" value="cancelled">Customer cancels</button>
+      <button name="outcome" value="wrong_amount">Wrong amount</button>
+      {% endif %}
+      {% if payment.status == "PENDING" or payment.status == "INITIATING" %}
+      <button name="outcome" value="no_answer">No answer</button>
+      {% endif %}
+    </form>
+  </div>
+  {% endif %}
+</section>

@@ -1,0 +1,53 @@
+"""Which payment channels are enabled, and which provider serves each (AGENTS.md 2 and 7.1)."""
+
+from django.conf import settings
+
+from .models import Channel
+from .providers.fake import FakeProvider
+
+# A channel is enabled only when every one of these settings has a value.
+# Provisional until the VERIFY items in 7.2 and 7.3 are confirmed (phases 3 and 5).
+REQUIRED_SETTINGS = {
+    Channel.KCB: ["KCB_CONSUMER_KEY", "KCB_CONSUMER_SECRET", "KCB_TOKEN_URL", "KCB_BASE_URL",
+                  "KCB_SHORT_CODE", "KCB_PASSKEY"],
+    Channel.MPESA_PAYBILL: ["MPESA_PAYBILL_CONSUMER_KEY", "MPESA_PAYBILL_CONSUMER_SECRET",
+                            "MPESA_PAYBILL_SHORTCODE", "MPESA_PAYBILL_PASSKEY"],
+    Channel.MPESA_TILL: ["MPESA_TILL_CONSUMER_KEY", "MPESA_TILL_CONSUMER_SECRET",
+                         "MPESA_TILL_STORE_NUMBER", "MPESA_TILL_NUMBER", "MPESA_TILL_PASSKEY"],
+}
+
+# Real providers are added in phases 3 (kcb) and 5 (daraja).
+REAL_PROVIDERS = {}
+
+
+def is_test_mode():
+    return settings.PAYMENT_PROVIDER_MODE == "fake"
+
+
+def _configured(channel):
+    values = settings.PAYMENT_CHANNEL_SETTINGS
+    return bool(settings.CALLBACK_SECRET) and all(values.get(name) for name in REQUIRED_SETTINGS[channel])
+
+
+def enabled_channels():
+    """Enabled channels, the default channel first."""
+    if is_test_mode():
+        channels = [c for c in Channel if c.value in settings.FAKE_CHANNELS]
+    else:
+        channels = [c for c in Channel if c in REAL_PROVIDERS and _configured(c)]
+    channels.sort(key=lambda c: c != settings.DEFAULT_CHANNEL)
+    return channels
+
+
+def get_provider(channel):
+    if channel not in enabled_channels():
+        raise LookupError(f"Channel {channel} is not enabled.")
+    if is_test_mode():
+        return FakeProvider()
+    return REAL_PROVIDERS[channel]()
+
+
+def provider_channels(provider_name):
+    if provider_name == FakeProvider.name:
+        return list(Channel) if is_test_mode() else []
+    return [c for c, cls in REAL_PROVIDERS.items() if cls.name == provider_name]

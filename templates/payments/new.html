@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}New payment · Till helper{% endblock %}
+{% block content %}
+<h1>New payment</h1>
+{% if not enabled %}
+<p class="notice error">No payment channel is set up yet. Ask an admin.</p>
+{% else %}
+<form method="post" action="{% url 'payments:stk' %}" class="stack" id="new-payment">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="notice error" role="alert">{{ error }}</p>{% endfor %}
+  {{ form.form_token }}
+  {% if busy %}
+  <p class="notice error">A payment of {{ busy.amount|shillings }} to {{ busy.phone|masked }} is
+     still waiting. <a href="{% url 'payments:detail' busy.pk %}">Open it</a></p>
+  {% endif %}
+
+  {% for field in form.visible_fields %}{% if field.name != "pos_receipt_no" %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+  </div>
+  {% endif %}{% endfor %}
+  {% if form.channel.is_hidden %}{{ form.channel }}{% endif %}
+
+  <details{% if form.pos_receipt_no.value or form.pos_receipt_no.errors %} open{% endif %}>
+    <summary>Optional: POS receipt number</summary>
+    <div class="field">
+      <label for="{{ form.pos_receipt_no.id_for_label }}">{{ form.pos_receipt_no.label }}</label>
+      {{ form.pos_receipt_no }}
+      {% for error in form.pos_receipt_no.errors %}<p class="error">{{ error }}</p>{% endfor %}
+    </div>
+  </details>
+
+  <button type="submit" class="primary big">Send payment request</button>
+</form>
+{% endif %}
+{% endblock %}

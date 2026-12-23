@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}History · Till helper{% endblock %}
+{% block content %}
+<h1>{% if user.is_admin %}All payments{% else %}My payments{% endif %}</h1>
+<form method="get" class="filters">
+  {{ form.q.as_field_group }}
+  {{ form.day.as_field_group }}
+  <button type="submit">Search</button>
+</form>
+<div class="table-wrap">
+<table class="responsive">
+  <thead><tr><th>Time</th><th>Amount</th><th>Phone</th><th>Status</th><th>Receipt</th><th>POS receipt</th>{% if user.is_admin %}<th>Cashier</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p in page %}
+  <tr>
+    <td data-label="Time"><a href="{% url 'payments:detail' p.pk %}">{{ p.created_at|date:"d M H:i" }}</a></td>
+    <td data-label="Amount" class="amount">{{ p.amount|shillings }}</td>
+    <td data-label="Phone">{{ p.phone|masked }}</td>
+    <td data-label="Status"><span class="status-tag status-{{ p.status|lower }}">{% if p.status == "PAID" and p.is_claimed %}Settled{% else %}{{ p.get_status_display }}{% endif %}</span>{% if p.flag %} <span class="tag warn">Check</span>{% endif %}</td>
+    <td data-label="Receipt">{{ p.receipt|default:"—" }}</td>
+    <td data-label="POS receipt">{{ p.pos_receipt_no|default:"—" }}</td>
+    {% if user.is_admin %}<td data-label="Cashier">{{ p.initiated_by.username|default:"—" }}</td>{% endif %}
+  </tr>
+  {% empty %}
+  <tr><td colspan="7">No payments found.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>
+  {% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">Newer</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{{ query }}&page={{ page.next_page_number }}">Older</a>{% endif %}
+</p>
+{% endblock %}
