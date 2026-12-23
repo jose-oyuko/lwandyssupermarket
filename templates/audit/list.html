@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Audit log · Till helper{% endblock %}
+{% block content %}
+<h1>Audit log</h1>
+<form method="get" class="inline-form">
+  <input name="action" value="{{ action }}" placeholder="Filter by action, e.g. login_failed" aria-label="Action">
+  <button type="submit">Filter</button>
+</form>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>On</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for row in page %}
+  <tr>
+    <td>{{ row.at|date:"d M H:i:s" }}</td>
+    <td>{{ row.actor.username|default:"—" }}</td>
+    <td>{{ row.action }}</td>
+    <td>{{ row.object_repr }}</td>
+    <td class="muted">{% if row.before %}{{ row.before }} → {% endif %}{{ row.after|default:"" }}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="5">Nothing yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>
+  {% if page.has_previous %}<a href="?action={{ action|urlencode }}&page={{ page.previous_page_number }}">Newer</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?action={{ action|urlencode }}&page={{ page.next_page_number }}">Older</a>{% endif %}
+</p>
+{% endblock %}

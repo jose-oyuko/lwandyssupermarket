@@ -6,6 +6,7 @@ Plan and rules: `AGENTS.md`. Current state: Phase 0 (skeleton, Docker, CI/CD).
 
     docker compose -f compose.dev.yaml up --build     # http://localhost:8742
     docker compose -f compose.dev.yaml run --rm web python manage.py test
+    docker compose -f compose.dev.yaml run --rm web python manage.py create_admin <username>
 
 ## How the two apps share the VPS
 
@@ -105,6 +106,15 @@ Check the scanned key against the server's own:
 
 After deploying, open the site. It should say **Live connection: working**, which
 proves HTTPS and websockets get through Caddy.
+
+## First admin
+
+After the first deploy, on the server:
+
+    cd /opt/smpay && docker compose exec smpay-web python manage.py create_admin <username> --name "<Name>"
+
+It prints a temporary password once. Log in, choose your own password, then set a PIN.
+Locked out or forgot the password? Run the same command with `--reset`.
 
 ## Rollback
 

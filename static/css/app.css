@@ -1,5 +1,41 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; --line: #8884; --warn: #b45309; --bad: #b91c1c; }
 body { margin: 0; }
 main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+footer { max-width: 40rem; margin: 2rem auto 1rem; padding: 0 1rem; font-size: .85rem; }
 .muted { opacity: .7; }
-button, input, select { font: inherit; min-height: 2.75rem; }
+button, input, select { font: inherit; min-height: 2.75rem; box-sizing: border-box; }
+input, select { width: 100%; padding: 0 .6rem; }
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+       padding: .5rem 1rem; border-bottom: 1px solid var(--line); }
+.bar nav { display: flex; align-items: center; gap: 1rem; }
+.brand { font-weight: 600; text-decoration: none; color: inherit; }
+.inline { display: inline; margin: 0; }
+button.link { background: none; border: 0; padding: 0; color: LinkText; text-decoration: underline; cursor: pointer; }
+
+.stack { display: grid; gap: .9rem; max-width: 24rem; }
+.field { display: grid; gap: .3rem; }
+.field ul { margin: 0; padding-left: 1.2rem; font-size: .85rem; opacity: .8; }
+.primary { font-weight: 600; min-height: 3.25rem; }
+.error { color: var(--bad); margin: 0; }
+.notice { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .4rem; }
+.notice.error { border-color: var(--bad); }
+.secret { font: 600 1.6rem ui-monospace, monospace; letter-spacing: .08em; padding: .8rem;
+          border: 2px dashed var(--line); display: inline-block; user-select: all; }
+
+.cards { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.card { border: 1px solid var(--line); border-radius: .5rem; padding: .8rem; display: grid; gap: .6rem; }
+.card.off { opacity: .6; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.actions form { margin: 0; }
+.tag { font-size: .8rem; border: 1px solid var(--line); border-radius: 1rem; padding: 0 .5rem; margin-left: .3rem; }
+.tag.warn { border-color: var(--warn); color: var(--warn); }
+
+.inline-form { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+@media (min-width: 60rem) {
+  main, footer { max-width: 60rem; }
+}
