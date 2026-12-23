@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import hooks, views
 
 app_name = "payments"
 
@@ -16,4 +16,6 @@ urlpatterns = [
     path("payments/<int:payment_id>/simulate", views.simulate, name="simulate"),
     path("payments/<int:payment_id>/check", views.check_now, name="check"),
     path("payments/<int:payment_id>/resolve", views.resolve, name="resolve"),
+    # Callbacks (7.4): no provider names in the URLs.
+    path("hooks/<str:secret>/d/stk", hooks.daraja_stk, name="hook_d_stk"),
 ]

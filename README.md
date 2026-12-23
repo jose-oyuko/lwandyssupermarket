@@ -18,6 +18,16 @@ With `PAYMENT_PROVIDER_MODE=fake` no money moves and every page shows a TEST MOD
 `FAKE_CHANNELS` picks the channels offered. After sending a payment, the status page has
 buttons to play the customer's part: pays, cancels, wrong amount, no answer.
 
+### M-Pesa sandbox (Daraja)
+
+The Daraja docs used are in `docs/daraja/` (not committed). In `.env`: `PAYMENT_PROVIDER_MODE=sandbox`,
+`PUBLIC_BASE_URL`, `CALLBACK_SECRET`, and the `MPESA_TILL_*` or `MPESA_PAYBILL_*` values from your
+sandbox app (the docs' test shortcode is 174379). Check them without sending money:
+
+    docker compose -f compose.dev.yaml run --rm web python manage.py daraja_check mpesa_till
+
+Callbacks need a public https address, so full sandbox runs happen on the server.
+
 ## How the two apps share the VPS
 
     Internet :80/:443 -> Caddy (Docker, in the trading app's compose project)
