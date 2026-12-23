@@ -1,0 +1,13 @@
+# Weekly restore of the newest backup into a throwaway container (Phase 8).
+[Unit]
+Description=smpay: weekly backup restore test
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/smpay
+ExecStart=/bin/bash /opt/smpay/restore-test.sh
+Nice=10
+TimeoutStartSec=20min

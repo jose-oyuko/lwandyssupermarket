@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 image="${1:?image required}"
 [ -f .env ] || { echo "Missing $(pwd)/.env"; exit 1; }
+if [ -f alert.sh ]; then . ./alert.sh; else smpay_alert() { echo "ALERT: $1" >&2; }; fi
 
 printf 'APP_IMAGE=%s\n' "$image" > release.env.new
 dc() { docker compose --env-file .env --env-file "${RELEASE:-release.env.new}" "$@"; }
@@ -23,6 +24,9 @@ if ! dc up -d --wait --remove-orphans; then
   if [ -f release.env ]; then
     echo "Restoring the previous version."
     RELEASE=release.env dc up -d --wait
+    smpay_alert "Deploy of $image failed its health check; the previous version was restored."
+  else
+    smpay_alert "First deploy of $image failed its health check. The site is down."
   fi
   exit 1
 fi

@@ -1,0 +1,13 @@
+# Nightly encrypted database backup to Backblaze B2 (Phase 8). Install: README.md, "Backups".
+[Unit]
+Description=smpay: nightly encrypted backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/smpay
+ExecStart=/bin/bash /opt/smpay/backup.sh
+Nice=10
+TimeoutStartSec=20min

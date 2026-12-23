@@ -9,6 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.permissions import admin_required
+from core.ratelimit import limit
 
 from . import channels, jobs, services
 from .forms import (ClaimForm, HistoryFilterForm, HoldForm, NewPaymentForm, ResolveForm,
@@ -38,6 +39,7 @@ def new_payment(request):
     return render(request, "payments/new.html", {"form": _new_form(enabled), "enabled": enabled})
 
 
+@limit("stk", rate=12, per=60)
 @require_POST
 def send_stk(request):
     enabled = channels.enabled_channels()
@@ -102,6 +104,7 @@ CHECK_MESSAGES = {
 }
 
 
+@limit("check", rate=10, per=60)
 @require_POST
 def check_now(request, payment_id):
     """Ask the provider for the status now, instead of waiting for the next sweep."""
@@ -276,6 +279,7 @@ def status(request, payment_id):
     return JsonResponse({"id": payment.pk, "status": payment.status, "claimed": payment.is_claimed})
 
 
+@limit("claim", rate=30, per=60)
 @require_POST
 def claim(request, payment_id):
     payment = _visible_payment(request, payment_id)

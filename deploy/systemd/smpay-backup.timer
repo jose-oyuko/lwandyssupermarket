@@ -1,0 +1,9 @@
+[Unit]
+Description=smpay: nightly backup at 02:30 Kenyan time
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Africa/Nairobi
+Persistent=true
+
+[Install]
+WantedBy=timers.target
