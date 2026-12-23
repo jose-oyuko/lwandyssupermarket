@@ -1,8 +1,10 @@
-"""Safaricom Daraja: M-Pesa Express (STK push) for the mpesa_till and mpesa_paybill channels.
+"""Safaricom Daraja for the mpesa_till and mpesa_paybill channels: M-Pesa Express (STK push),
+C2B confirmations (customer pays without a push) and Pull Transactions (missed confirmations).
 
 Built from the official portal documentation (Authorization, M-Pesa Express Simulate, M-Pesa
-Express Query), downloaded 2026-12-23 into docs/daraja/. Where the documentation is silent, the
-code takes the cautious reading and says so; those points are marked VERIFY."""
+Express Query, Customer To Business, Pull Transaction), downloaded 2026-12-23 into docs/daraja/.
+Where the documentation is silent, the code takes the cautious reading and says so; those
+points are marked VERIFY."""
 
 import base64
 import json
@@ -11,15 +13,17 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.utils import timezone
 
+from .. import phones
 from ..models import Channel
-from .base import (ACCEPTED, FAILED, PAID, PENDING, REJECTED, UNKNOWN, InitiateResult, Provider,
-                   StkResult)
+from .base import (ACCEPTED, FAILED, PAID, PENDING, REJECTED, UNKNOWN, InitiateResult,
+                   PaymentNotice, Provider, StkResult)
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +31,23 @@ NAIROBI = ZoneInfo("Africa/Nairobi")
 TOKEN_PATH = "/oauth/v1/generate?grant_type=client_credentials"
 STK_PATH = "/mpesa/stkpush/v1/processrequest"
 QUERY_PATH = "/mpesa/stkpushquery/v1/query"
+C2B_REGISTER_PATH = "/mpesa/c2b/v2/registerurl"
+PULL_REGISTER_PATH = "/pulltransactions/v1/register"
+PULL_QUERY_PATH = "/pulltransactions/v1/query"
 TRANSACTION_DESC = "Payment"  # 1 to 13 characters
+
+# C2B documentation: callback URLs must not contain these words (case does not matter).
+FORBIDDEN_URL_WORDS = ("m-pesa", "mpesa", "safaricom", "exe", "cmd", "sql", "query")
+
+
+def url_problems(url):
+    """Words in a callback URL that Safaricom blocks. Empty when the URL is fine."""
+    lowered = url.lower()
+    return [word for word in FORBIDDEN_URL_WORDS if word in lowered]
+
+
+def hook_url(name):
+    return f"{settings.PUBLIC_BASE_URL.rstrip('/')}/hooks/{settings.CALLBACK_SECRET}/d/{name}"
 
 
 class TransportError(Exception):
@@ -70,6 +90,44 @@ def channel_config(channel):
             "account_reference": s["MPESA_PAYBILL_ACCOUNT_REFERENCE"],
         }
     raise ValueError(f"{channel} is not a Daraja channel")
+
+
+def channel_for_shortcode(shortcode):
+    """Which of our channels received a C2B payment. VERIFY: whether a till's notice carries the
+    till number or the store number; both are accepted."""
+    s = settings.PAYMENT_CHANNEL_SETTINGS
+    shortcode = str(shortcode or "").strip()
+    if not shortcode:
+        return ""
+    if shortcode == s.get("MPESA_PAYBILL_SHORTCODE"):
+        return Channel.MPESA_PAYBILL
+    if shortcode in (s.get("MPESA_TILL_NUMBER"), s.get("MPESA_TILL_STORE_NUMBER")):
+        return Channel.MPESA_TILL
+    return ""
+
+
+def c2b_shortcode(channel):
+    """The shortcode used to register C2B URLs and pull transactions. VERIFY for a till: the
+    store number (the Go Live short code for a till) is assumed; override on the command line."""
+    config = channel_config(channel)
+    return config["shortcode"]
+
+
+def _notice_phone(value):
+    """C2B v2 sends a masked number ("2547 ***** 126"); Pull sends digits (722000000).
+    Keep a full number normalised, a masked one without spaces, anything else not at all."""
+    text = str(value or "").replace(" ", "")
+    full = phones.normalize(text)
+    if full:
+        return full
+    return text if "*" in text and len(text) <= 20 else ""
+
+
+def _notice_amount(value):
+    amount = _whole_shillings(value)
+    if amount is None or amount <= 0:
+        raise ValueError(f"Amount {value!r} is not whole shillings")
+    return amount
 
 
 def password(shortcode, passkey, timestamp):
@@ -162,7 +220,7 @@ class DarajaProvider(Provider):
                 "Timestamp": ts}
 
     def callback_url(self):
-        return f"{settings.PUBLIC_BASE_URL.rstrip('/')}/hooks/{settings.CALLBACK_SECRET}/d/stk"
+        return hook_url("stk")
 
     def account_reference(self, payment):
         return (self.config["account_reference"] or f"SM{payment.pk}")[:12]
@@ -225,7 +283,69 @@ class DarajaProvider(Provider):
                          amount=_whole_shillings(items.get("Amount")), result_code="0")
 
     def parse_payment_notice(self, body):
-        raise NotImplementedError("C2B confirmation arrives in phase 6.")
+        """C2B confirmation, fields as in the documentation's callback sample. TransTime has
+        no time zone; Kenyan time is assumed (VERIFY). It is shown, never used for matching."""
+        data = json.loads(body)
+        paid_at = None
+        trans_time = str(data.get("TransTime") or "")
+        if trans_time:
+            paid_at = datetime.strptime(trans_time, "%Y%m%d%H%M%S").replace(tzinfo=NAIROBI)
+        return PaymentNotice(
+            receipt=str(data.get("TransID") or "").strip(),
+            amount=_notice_amount(data.get("TransAmount")),
+            phone=_notice_phone(data.get("MSISDN")),
+            paid_at=paid_at,
+            channel=channel_for_shortcode(data.get("BusinessShortCode")),
+        )
+
+    def parse_pull_item(self, body, channel):
+        """One transaction from a Pull Transactions answer. The item does not name the
+        shortcode, so the channel that was queried is passed in. VERIFY: whether trxDate's
+        "Z" really means UTC."""
+        data = json.loads(body)
+        trx_date = str(data.get("trxDate") or "")
+        return PaymentNotice(
+            receipt=str(data.get("transactionId") or "").strip(),
+            amount=_notice_amount(data.get("amount")),
+            phone=_notice_phone(data.get("msisdn")),
+            paid_at=datetime.fromisoformat(trx_date) if trx_date else None,
+            channel=channel if channel in (Channel.MPESA_TILL, Channel.MPESA_PAYBILL) else "",
+        )
+
+    # --- manual payments: registration and recovery ----------------------------------
+
+    def register_c2b_urls(self, shortcode):
+        """One-time in production (re-registering needs a deletion on the portal first).
+        ResponseType Completed: if a validation call cannot reach us, M-PESA completes the
+        payment, which is what a shop wants. Returns (ok, answer)."""
+        body = {"ShortCode": shortcode, "ResponseType": "Completed",
+                "ConfirmationURL": hook_url("c2b"), "ValidationURL": hook_url("c2b/v")}
+        status, data = self._post(C2B_REGISTER_PATH, body)
+        return status == 200 and str(data.get("ResponseCode")) == "0", data
+
+    def register_pull(self, shortcode, nominated_number):
+        """One-time, production only per the documentation. 1000 registered, 1001 already."""
+        body = {"ShortCode": shortcode, "RequestType": "Pull",
+                "NominatedNumber": nominated_number, "CallBackURL": hook_url("pull")}
+        status, data = self._post(PULL_REGISTER_PATH, body)
+        return status == 200 and str(data.get("ResponseStatus")) in ("1000", "1001"), data
+
+    def pull(self, shortcode, start, end, offset=0):
+        """Transactions between start and end (at most the last 48 hours), as raw item dicts.
+        Dates are sent in Kenyan time (VERIFY). Raises TransportError or AuthError."""
+        fmt = "%Y-%m-%d %H:%M:%S"
+        body = {"ShortCode": shortcode, "StartDate": start.astimezone(NAIROBI).strftime(fmt),
+                "EndDate": end.astimezone(NAIROBI).strftime(fmt), "OffSetValue": str(offset)}
+        status, data = self._post(PULL_QUERY_PATH, body)
+        code = str(data.get("ResponseCode", ""))
+        if status == 200 and code == "1001":
+            return []  # no transactions in the period
+        if status != 200 or code != "1000":
+            raise ValueError(f"Pull refused: HTTP {status} {code or data.get('errorCode', '')}")
+        items = []
+        for group in data.get("Response") or []:  # a list of lists in the documented sample
+            items.extend(group if isinstance(group, list) else [group])
+        return [item for item in items if isinstance(item, dict)]
 
     def verify_request(self, request):
         """Safaricom's callback IPs are not published on the portal (VERIFY with Safaricom).

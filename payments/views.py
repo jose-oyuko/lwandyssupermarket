@@ -11,8 +11,9 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.permissions import admin_required
 
 from . import channels, jobs, services
-from .forms import ClaimForm, HistoryFilterForm, NewPaymentForm, ResolveForm
-from .models import Payment, RawCallback, Status
+from .forms import (ClaimForm, HistoryFilterForm, HoldForm, NewPaymentForm, ResolveForm,
+                    SimulateNoticeForm)
+from .models import CLAIM_BLOCKING_FLAGS, Flag, Payment, RawCallback, Source, Status
 from .providers.fake import FakeProvider
 
 
@@ -64,9 +65,22 @@ def _resolvable(payment):
         payment.status == Status.FAILED and bool(payment.flag))
 
 
-def _panel_context(request, payment, resolve_form=None):
+def _hold_candidates(payment):
+    if payment.flag != Flag.HELD:
+        return []
+    return list(services.push_candidates(payment.channel, payment.amount,
+                                         before=payment.created_at)
+                .filter(status__in=services.MERGE_INTO_STATUSES)
+                .select_related("initiated_by").order_by("-created_at")[:10])
+
+
+def _panel_context(request, payment, resolve_form=None, hold_form=None):
     is_admin = request.user.is_admin
+    candidates = _hold_candidates(payment) if is_admin else []
     return {
+        "hold_candidates": candidates,
+        "hold_form": (hold_form or HoldForm(candidates=candidates))
+        if is_admin and payment.flag == Flag.HELD else None,
         "payment": payment,
         "can_claim": payment.can_be_claimed_by(request.user),
         "claim_form": ClaimForm(initial={"pos_receipt_no": payment.pos_receipt_no}),
@@ -124,6 +138,94 @@ def resolve(request, payment_id):
 
 
 @admin_required
+@require_POST
+def decide_hold(request, payment_id):
+    """Admin: a held manual payment is either a push's money (merge) or separate (release)."""
+    payment = _visible_payment(request, payment_id)
+    form = HoldForm(request.POST, candidates=_hold_candidates(payment))
+    if form.is_valid():
+        reason = form.cleaned_data["reason"]
+        try:
+            target = form.merge_target()
+            if target is None:
+                services.release_hold(payment_id=payment.pk, admin=request.user, reason=reason,
+                                      request=request)
+                messages.success(request, "Released. Any cashier can now settle it.")
+                return redirect("payments:detail", payment.pk)
+            services.merge_by_admin(manual_id=payment.pk, push_id=target, admin=request.user,
+                                    reason=reason, request=request)
+            messages.success(request, f"Merged into push #{target}. Its cashier settles it.")
+            return redirect("payments:detail", target)
+        except services.ResolveError as error:
+            messages.error(request, f"Not saved: {error}")
+            return redirect("payments:detail", payment.pk)
+    payment.refresh_from_db()
+    return render(request, "payments/detail.html",
+                  _panel_context(request, payment, hold_form=form), status=400)
+
+
+def _unclaimed_rows(request):
+    """Manual payments waiting to be settled (merged ones are a push's copy, never shown)."""
+    form = HistoryFilterForm(request.GET or None)
+    rows = Payment.objects.filter(source=Source.MANUAL, status=Status.PAID,
+                                  claimed_by__isnull=True, merged_into__isnull=True)
+    if form.is_valid():
+        rows = _search(rows, form)
+    return form, rows.order_by("-created_at")[:200]
+
+
+def _search(rows, form):
+    q = form.cleaned_data["q"].strip()
+    if q:
+        match = Q(receipt__icontains=q) | Q(pos_receipt_no__icontains=q)
+        digits = q.replace(",", "")
+        if digits.isdigit():
+            match |= Q(amount=int(digits))
+        rows = rows.filter(match)
+    if form.cleaned_data["day"]:
+        rows = rows.filter(created_at__date=form.cleaned_data["day"])
+    return rows
+
+
+@require_GET
+def unclaimed(request):
+    form, rows = _unclaimed_rows(request)
+    enabled = channels.enabled_channels()
+    return render(request, "payments/unclaimed.html", {
+        "form": form, "rows": rows, "query": request.GET.urlencode(),
+        "simulate_form": SimulateNoticeForm(enabled_channels=enabled)
+        if channels.is_test_mode() else None,
+    })
+
+
+@require_GET
+def unclaimed_rows(request):
+    """Refreshed every few seconds by the unclaimed screen."""
+    _, rows = _unclaimed_rows(request)
+    return render(request, "payments/_unclaimed_rows.html", {"rows": rows})
+
+
+@require_POST
+def simulate_notice(request):
+    """TEST MODE only: a customer pays the shop without a push, through the real pipeline."""
+    if not channels.is_test_mode():
+        raise Http404
+    form = SimulateNoticeForm(request.POST, enabled_channels=channels.enabled_channels())
+    if form.is_valid():
+        body = FakeProvider.notice_body(channel=form.cleaned_data["channel"],
+                                        amount=form.cleaned_data["amount"], phone="2547*****678")
+        raw = services.receive_callback(FakeProvider(), "notice", body=body,
+                                        source_ip=request.META.get("REMOTE_ADDR"))
+        if raw.payment_id:
+            messages.info(request, f"TEST MODE: customer paid, payment #{raw.payment_id}.")
+        else:
+            messages.error(request, f"TEST MODE: not recorded: {raw.error}")
+    else:
+        messages.error(request, "TEST MODE: enter an amount and a channel.")
+    return redirect("payments:unclaimed")
+
+
+@admin_required
 @require_GET
 def unresolved(request):
     open_ = Payment.objects.select_related("initiated_by").filter(
@@ -132,6 +234,7 @@ def unresolved(request):
         status=Status.FAILED).exclude(flag="").order_by("created_at")
     unmatched = RawCallback.objects.filter(processed_at__isnull=True).order_by("-received_at")[:50]
     return render(request, "payments/unresolved.html", {
+        "held": Payment.objects.filter(source=Source.MANUAL, flag=Flag.HELD).order_by("created_at"),
         "flagged": [p for p in open_ if p.flag] + list(flagged_failed),
         "unconfirmed": [p for p in open_ if not p.flag and p.status == Status.UNCONFIRMED],
         "waiting": [p for p in open_ if not p.flag and p.status != Status.UNCONFIRMED],
@@ -173,6 +276,8 @@ def claim(request, payment_id):
             messages.error(request, "Not settled: this payment is not paid.")
         elif payment.is_claimed:
             messages.error(request, "Not settled: it was already settled.")
+        elif payment.flag in CLAIM_BLOCKING_FLAGS:
+            messages.error(request, "Not settled: an admin must check it first.")
         else:
             messages.error(request, "Not settled: only the cashier who sent it can settle it.")
     return redirect("payments:detail", payment.pk)
@@ -208,15 +313,7 @@ def history(request):
     if not request.user.is_admin:
         rows = rows.filter(Q(initiated_by=request.user) | Q(claimed_by=request.user))
     if form.is_valid():
-        q = form.cleaned_data["q"].strip()
-        if q:
-            match = Q(receipt__icontains=q) | Q(pos_receipt_no__icontains=q)
-            digits = q.replace(",", "")
-            if digits.isdigit():
-                match |= Q(amount=int(digits))
-            rows = rows.filter(match)
-        if form.cleaned_data["day"]:
-            rows = rows.filter(created_at__date=form.cleaned_data["day"])
+        rows = _search(rows, form)
     page = Paginator(rows, 50).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None)

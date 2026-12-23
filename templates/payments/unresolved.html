@@ -10,6 +10,10 @@
 <p class="muted">Never settled automatically: the amount differs, the receipt is missing or already used.</p>
 {% include "payments/_unresolved_rows.html" with rows=flagged %}
 
+<h2>Held manual payments ({{ held|length }})</h2>
+<p class="muted">The customer paid without a push while a push for the same amount was open. Decide whether it is that push's money or a separate payment.</p>
+{% include "payments/_unresolved_rows.html" with rows=held %}
+
 <h2>Unconfirmed ({{ unconfirmed|length }})</h2>
 <p class="muted">No clear answer from the provider. The customer's phone is blocked for new pushes until this is resolved.</p>
 {% include "payments/_unresolved_rows.html" with rows=unconfirmed %}

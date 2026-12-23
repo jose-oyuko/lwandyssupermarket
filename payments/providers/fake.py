@@ -6,7 +6,7 @@ and those simulated callbacks go through the same pipeline as real ones."""
 import json
 import secrets
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from .base import ACCEPTED, PENDING, InitiateResult, PaymentNotice, Provider, StkResult
 
@@ -32,13 +32,22 @@ class FakeProvider(Provider):
 
     def parse_payment_notice(self, body):
         data = json.loads(body)
-        return PaymentNotice(data["receipt"], data["amount"], data["phone"],
-                             datetime.fromisoformat(data["paid_at"]))
+        return PaymentNotice(data["receipt"], data["amount"], data.get("phone", ""),
+                             datetime.fromisoformat(data["paid_at"]), channel=data["channel"])
 
     def verify_request(self, request):
         return True
 
     # Helpers for the simulate buttons and tests.
+    @staticmethod
+    def notice_body(*, channel, amount, phone="", receipt=None, paid_at=None):
+        """A customer paying the shop directly (no push), as a C2B or IPN notice would report."""
+        return json.dumps({
+            "channel": channel, "amount": amount, "phone": phone,
+            "receipt": receipt or "FAKE" + secrets.token_hex(4).upper(),
+            "paid_at": (paid_at or datetime.now(UTC)).isoformat(),
+        }).encode()
+
     @staticmethod
     def stk_body(payment, outcome, *, amount=None, receipt=None, result_code=""):
         if outcome == "paid" and receipt is None:

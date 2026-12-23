@@ -28,10 +28,12 @@ class StkResult:
 
 @dataclass(frozen=True)
 class PaymentNotice:
+    """Money the customer sent without a push (or a copy of a push's payment)."""
     receipt: str
-    amount: int
-    phone: str
+    amount: int         # whole shillings; a parser refuses anything else
+    phone: str          # may be masked (2547*****126) or empty
     paid_at: datetime
+    channel: str = ""   # set by the provider from the receiving shortcode
 
 
 class Provider(ABC):

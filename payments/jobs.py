@@ -4,6 +4,7 @@ A push normally ends with a callback. When none comes, ask the provider (where i
 asked) and, failing that, mark the payment UNCONFIRMED so an admin sees it. Never re-send a
 push (money rule 5) and never treat silence as a failure (money rule 4)."""
 
+import json
 import logging
 from datetime import timedelta
 
@@ -93,4 +94,50 @@ def sweep(now=None):
             services.process_raw(raw, provider)
             if raw.processed_at:
                 counts["callbacks_matched"] = counts.get("callbacks_matched", 0) + 1
+
+    # Normally released the moment the push settles; this catches anything missed.
+    released = services.release_holds()
+    if released:
+        counts["holds_released"] = released
+    return counts
+
+
+PULL_MAX_HOURS = 48  # the documentation: transactions of the last 48 hours
+
+
+def pull_recent(channel, *, hours, shortcode=None, now=None):
+    """Recover C2B payments whose confirmation never arrived (Pull Transactions).
+    Each transaction not already known is saved raw first and processed like a confirmation,
+    so it can only add a payment that is missing. Returns a count of what happened."""
+    from .providers.daraja import DarajaProvider, c2b_shortcode
+
+    now = now or timezone.now()
+    hours = min(hours, PULL_MAX_HOURS)
+    provider = DarajaProvider(channel)
+    shortcode = shortcode or c2b_shortcode(channel)
+    counts = {"fetched": 0, "known": 0, "added": 0, "problems": 0}
+    offset = 0
+    while True:
+        items = provider.pull(shortcode, now - timedelta(hours=hours), now, offset)
+        if not items:
+            break
+        for item in items:
+            counts["fetched"] += 1
+            body = json.dumps(item, sort_keys=True).encode()
+            receipt = str(item.get("transactionId") or "")
+            if (receipt and Payment.objects.filter(receipt=receipt).exists()) or \
+                    RawCallback.objects.filter(kind="pull", body=body).exists():
+                counts["known"] += 1
+                continue
+            raw = services.receive_callback(provider, "pull", body=body,
+                                            headers={"pull_channel": channel})
+            if not raw.processed_at:
+                counts["problems"] += 1  # left in the admin's unmatched list
+            elif raw.error == "duplicate":
+                counts["known"] += 1
+            else:
+                counts["added"] += 1
+        offset += len(items)
+        if offset > 10000:  # a shop never has this many in 48 hours; stop a runaway loop
+            break
     return counts
