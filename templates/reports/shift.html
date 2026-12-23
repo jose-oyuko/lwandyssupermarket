@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}Shift · Till helper{% endblock %}
+{% block content %}
+{% with r=report %}
+<h1>Shift: {{ r.user.username }}, {{ r.day|date:"D d M Y" }}</h1>
+<form method="get" class="filters">
+  {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+  <button type="submit">Show</button>
+</form>
+
+<section class="totals">
+  <p class="big-number">{{ r.settled.total|shillings }}</p>
+  <p>Settled: {{ r.settled.count }} payment{{ r.settled.count|pluralize }}
+     ({{ r.settled_pushes.count }} push{{ r.settled_pushes.count|pluralize:"es" }} {{ r.settled_pushes.total|shillings }},
+      {{ r.settled_manual.count }} paid by customer {{ r.settled_manual.total|shillings }})</p>
+  {% if r.without_pos %}<p class="notice">{{ r.without_pos }} settled without a POS receipt number.</p>{% endif %}
+</section>
+
+{% if r.settled_by_channel %}
+<h2>By channel</h2>
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Channel</th><th>Payments</th><th>Total</th></tr></thead>
+  <tbody>{% for c in r.settled_by_channel %}
+  <tr><td data-label="Channel">{{ c.channel }}</td><td data-label="Payments">{{ c.count }}</td>
+      <td data-label="Total" class="amount">{{ c.total|shillings }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if r.to_settle %}
+<h2>Paid, still to settle ({{ r.to_settle|length }})</h2>
+<p class="muted">Pushes you sent that were paid but not settled yet, from any day.</p>
+<ul>{% for p in r.to_settle %}<li><a href="{% url 'payments:detail' p.pk %}">{{ p.amount|shillings }}, {{ p.created_at|date:"d M H:i" }}</a></li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Pushes sent ({{ r.pushes_total }})</h2>
+<p>{% for label, n in r.pushes %}{{ label }}: {{ n }}{% if not forloop.last %} · {% endif %}{% empty %}None{% endfor %}</p>
+
+{% if r.open_disputes %}<p class="notice"><a href="{% url 'disputes:list' %}">{{ r.open_disputes }} open dispute{{ r.open_disputes|pluralize }}</a> involve this cashier.</p>{% endif %}
+
+<h2>Settled payments</h2>
+<div class="table-wrap"><table class="responsive">
+  <thead><tr><th>Settled</th><th>Amount</th><th>Channel</th><th>Receipt</th><th>POS receipt</th></tr></thead>
+  <tbody>{% for p in r.settled_rows %}
+  <tr><td data-label="Settled"><a href="{% url 'payments:detail' p.pk %}">{{ p.claimed_at|date:"H:i" }}</a></td>
+      <td data-label="Amount" class="amount">{{ p.amount|shillings }}</td>
+      <td data-label="Channel">{{ p.get_channel_display }}</td>
+      <td data-label="Receipt">{{ p.receipt|default:"—" }}</td>
+      <td data-label="POS receipt">{{ p.pos_receipt_no|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="5">Nothing settled.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endwith %}
+{% endblock %}

@@ -10,6 +10,19 @@
   {% include "payments/_panel.html" %}
 </div>
 <p class="live-note muted" id="live-note"></p>
+{% if open_dispute %}
+<p class="notice">Open dispute: <a href="{% url 'disputes:detail' open_dispute.pk %}">{{ open_dispute.reason|truncatechars:60 }}</a></p>
+{% elif dispute_form %}
+<details class="admin-box">
+  <summary>Something wrong?</summary>
+  <p>For example, settled by the wrong cashier or against the wrong sale. An admin decides.</p>
+  <form method="post" action="{% url 'disputes:raise' payment.pk %}" class="stack">
+    {% csrf_token %}
+    {% include "form_fields.html" with form=dispute_form %}
+    <button type="submit">Raise dispute</button>
+  </form>
+</details>
+{% endif %}
 <p><a href="{% url 'payments:new' %}" class="button">New payment</a>
    <a href="{% url 'payments:history' %}">History</a></p>
 <script src="{% static 'js/payment.js' %}" defer></script>

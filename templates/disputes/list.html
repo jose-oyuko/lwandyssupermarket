@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load money %}
+{% block title %}Disputes · Till helper{% endblock %}
+{% block content %}
+<h1>{% if user.is_admin %}Disputes{% else %}My disputes{% endif %}</h1>
+<p class="muted">To raise one, open the payment and use "Something wrong?".</p>
+
+<h2>Open ({{ open|length }})</h2>
+{% include "disputes/_rows.html" with rows=open %}
+
+<h2>Decided (latest 50)</h2>
+{% include "disputes/_rows.html" with rows=decided %}
+{% endblock %}
