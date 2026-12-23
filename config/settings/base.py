@@ -100,6 +100,16 @@ DEFAULT_CHANNEL = os.environ.get("DEFAULT_CHANNEL", "kcb")
 # Channels offered in fake mode, comma separated.
 FAKE_CHANNELS = [c.strip() for c in os.environ.get("FAKE_CHANNELS", "kcb").split(",") if c.strip()]
 CALLBACK_SECRET = os.environ.get("CALLBACK_SECRET", "")
+# The https address Caddy serves; callback URLs are built from it. prod.py requires it.
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+DARAJA_BASE_URL = (
+    "https://api.safaricom.co.ke" if PAYMENT_PROVIDER_MODE == "production"
+    else "https://sandbox.safaricom.co.ke"
+)
+DARAJA_TIMEOUT = 30  # seconds; no answer in time means UNCONFIRMED, never FAILED
+# Addresses Safaricom sends callbacks from, comma separated. Not published on the portal:
+# get the current list from Safaricom before go-live. Required in production mode.
+DARAJA_CALLBACK_IPS = [ip.strip() for ip in os.environ.get("DARAJA_CALLBACK_IPS", "").split(",") if ip.strip()]
 PAYMENT_CHANNEL_SETTINGS = {
     name: os.environ.get(name, "")
     for name in (

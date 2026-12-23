@@ -136,6 +136,7 @@ The full list is in `deploy/.env.example`. Settings for the KCB channel come fir
 - Cache the access token until shortly before expiry.
 - Callback checks: secret path, Safaricom IP allow-list (VERIFY current list), known request ID, matching amount.
 - VERIFY: whether query returns the receipt (assume not), result codes, what C2B sends as phone number, callback URL restrictions.
+- Confirmed 2026-12-23 from the portal docs (saved in `docs/daraja/`, not committed): token, STK request and callback fields, TransactionType per channel, AccountReference 12 / TransactionDesc 13 characters, query returns ResultCode and no receipt, result codes 0, 1, 1001, 1019, 1025, 1032, 1037, 2001, 9999. Not in the docs: callback source IPs (ask Safaricom; required for production), the reply to a callback, the query's in-progress answer (treated as still pending), and the till BusinessShortCode (still VERIFY).
 
 ### 7.3 KCB Buni
 
@@ -261,7 +262,7 @@ Done when: UAT success, cancel and failure all end in the right state.
 Done when: with callbacks switched off, payments still resolve or are clearly flagged.
 
 ### Phase 5: M-Pesa paybill and till
-- [ ] `daraja.py`, callback endpoint, channel picker with KCB selected by default
+- [x] `daraja.py`, callback endpoint, channel picker with KCB selected by default (sandbox runs pending: need the domain)
 
 Done when: sandbox success, cancel and wrong PIN end in the right state, and KCB tests still pass.
 
@@ -311,3 +312,4 @@ Done when: the pilot week reconciles with no unexplained shillings.
 | 2026-12-23 | 2 | Built on branch `phase-2-payments` (stacked on phase 1). Payment and RawCallback models with DB constraints (one open push per phone, claim only if PAID, no deletes via trigger). Provider interface and fake provider; one callback pipeline (raw saved first, idempotent, amount mismatch flagged). Claim is one conditional UPDATE. Websocket status via Postgres NOTIFY/LISTEN, polling fallback. TEST MODE banner and simulate buttons. Max amount 250,000 is a VERIFY setting. 97 tests pass; end-to-end check on the dev server, including a change from another process. Not yet deployed. |
 | 2026-12-23 | 3 | Deferred by the owner: KCB Buni portal down. |
 | 2026-12-23 | 4 | Built on branch `phase-4-sweep` (stacked on phase 2). Owner: UNCONFIRMED means the answer is not known yet and should normally clear within a minute by asking the provider. Sweep (every minute, systemd timer): asks after 30 s, UNCONFIRMED after 90 s, keeps asking for 24 h, never re-sends; INITIATING stuck 2 min becomes UNCONFIRMED; early callbacks retried. A query saying paid marks PAID without a receipt; a later callback adds it. "Check status now" button. Admin unresolved list and decisions (failed, or paid with receipt and amount received), reason required and audited. Dev port moved to 8090 (Windows reserved 8742); dev database reset. 119 tests pass. Not yet deployed. |
+| 2026-12-23 | 5 | Built on branch `phase-5-daraja` (stacked on phase 4) from the official portal docs, read through the portal's own data endpoint. Daraja provider for till and paybill: cached token, STK push, query, callback parsing; `/hooks/{secret}/d/stk` saves raw first, checks the secret, Safaricom addresses when listed, known request id and amount. Production needs DARAJA_CALLBACK_IPS. `daraja_check` command tests credentials. Tests use the documentation's own samples; 149 pass. Owner chose to wait for the domain for live sandbox callbacks, so the done-when sandbox runs are still to do. |

@@ -3,6 +3,7 @@
 from django.conf import settings
 
 from .models import Channel
+from .providers.daraja import DarajaProvider
 from .providers.fake import FakeProvider
 
 # A channel is enabled only when every one of these settings has a value.
@@ -16,8 +17,11 @@ REQUIRED_SETTINGS = {
                          "MPESA_TILL_STORE_NUMBER", "MPESA_TILL_NUMBER", "MPESA_TILL_PASSKEY"],
 }
 
-# Real providers are added in phases 3 (kcb) and 5 (daraja).
-REAL_PROVIDERS = {}
+# KCB arrives with phase 3 (deferred: the Buni portal is down).
+REAL_PROVIDERS = {
+    Channel.MPESA_PAYBILL: DarajaProvider,
+    Channel.MPESA_TILL: DarajaProvider,
+}
 
 
 def is_test_mode():
@@ -26,7 +30,12 @@ def is_test_mode():
 
 def _configured(channel):
     values = settings.PAYMENT_CHANNEL_SETTINGS
-    return bool(settings.CALLBACK_SECRET) and all(values.get(name) for name in REQUIRED_SETTINGS[channel])
+    if not (settings.CALLBACK_SECRET and settings.PUBLIC_BASE_URL):
+        return False  # nowhere for the provider to send its answer
+    if (REAL_PROVIDERS.get(channel) is DarajaProvider and settings.PAYMENT_PROVIDER_MODE == "production"
+            and not settings.DARAJA_CALLBACK_IPS):
+        return False  # live callbacks only from Safaricom's addresses (VERIFY the list)
+    return all(values.get(name) for name in REQUIRED_SETTINGS[channel])
 
 
 def enabled_channels():
@@ -44,7 +53,7 @@ def get_provider(channel):
         raise LookupError(f"Channel {channel} is not enabled.")
     if is_test_mode():
         return FakeProvider()
-    return REAL_PROVIDERS[channel]()
+    return REAL_PROVIDERS[channel](channel)
 
 
 def provider_for_existing(channel):
@@ -53,7 +62,7 @@ def provider_for_existing(channel):
     if is_test_mode():
         return FakeProvider()
     cls = REAL_PROVIDERS.get(channel)
-    return cls() if cls else None
+    return cls(channel) if cls else None
 
 
 def provider_by_name(name):
@@ -61,7 +70,7 @@ def provider_by_name(name):
         return FakeProvider() if is_test_mode() else None
     for cls in REAL_PROVIDERS.values():
         if cls.name == name:
-            return cls()
+            return cls()  # parsing callbacks needs no channel settings
     return None
 
 
