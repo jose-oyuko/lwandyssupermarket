@@ -1,0 +1,15 @@
+# Resolves payments whose callback has not arrived (AGENTS.md phase 4).
+# Install: see README.md, "Sweep timer".
+[Unit]
+Description=smpay: resolve payments with missing callbacks
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/smpay
+# Runs inside the running web container, so it uses the same image and settings.
+ExecStart=/usr/bin/docker compose --env-file .env --env-file release.env exec -T smpay-web python manage.py sweep
+# A slow provider must not hold the next run: systemd skips a start while this one runs.
+TimeoutStartSec=50

@@ -89,7 +89,7 @@ jobs:
           (umask 077; printf '%s\n' "$KEY" > ~/.ssh/id_ed25519)
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
       - name: Copy deploy files
-        run: scp deploy/compose.yaml deploy/compose.caddynet.yaml deploy/deploy.sh "$HOST:/opt/smpay/"
+        run: scp -r deploy/compose.yaml deploy/compose.caddynet.yaml deploy/deploy.sh deploy/systemd "$HOST:/opt/smpay/"
       - name: Deploy
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

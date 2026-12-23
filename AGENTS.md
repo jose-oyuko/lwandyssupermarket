@@ -247,14 +247,16 @@ Done when: section 8 is tested and a disabled user loses access at once.
 Done when: the whole flow works on phone and PC, updates arrive without refreshing, and concurrent claim tests pass.
 
 ### Phase 3: KCB STK push (default channel)
+
+**Deferred (owner, 2026-12-23):** the KCB Buni developer portal is down, so the VERIFY items cannot be confirmed. Phase 4 goes ahead first; come back to this phase when the portal works.
 - [ ] Confirm the VERIFY items in 7.3
 - [ ] `kcb.py`, callback endpoint, raw callback storage
 
 Done when: UAT success, cancel and failure all end in the right state.
 
 ### Phase 4: Missing and late callbacks
-- [ ] Sweep command that marks UNCONFIRMED and queries where the provider supports it
-- [ ] systemd timer files, admin list of unresolved payments
+- [x] Sweep command that marks UNCONFIRMED and queries where the provider supports it
+- [x] systemd timer files, admin list of unresolved payments
 
 Done when: with callbacks switched off, payments still resolve or are clearly flagged.
 
@@ -307,3 +309,5 @@ Done when: the pilot week reconciles with no unexplained shillings.
 | 2026-12-22 | 0 | README and deploy examples switched to the shared `web-proxy` network with the trading app's Docker Caddy. Tests, migration check and prod deploy check pass in Docker. `main` created so CI runs. Server setup and first deploy still with the owner. |
 | 2026-12-23 | 1 | Owner approved starting Phase 1 while Phase 0's deploy waits for the domain. Accounts and audit built on branch `phase-1-accounts`: roles, login lockout (5 failures, 15 min, admin reset unlocks), forced password change, PIN (4-6 digits) screen lock after 2 idle min with 3 tries, 12-hour sessions, admin user screens, insert-only audit log (DB trigger), `create_admin` command. 45 tests pass. Not yet deployed. |
 | 2026-12-23 | 2 | Built on branch `phase-2-payments` (stacked on phase 1). Payment and RawCallback models with DB constraints (one open push per phone, claim only if PAID, no deletes via trigger). Provider interface and fake provider; one callback pipeline (raw saved first, idempotent, amount mismatch flagged). Claim is one conditional UPDATE. Websocket status via Postgres NOTIFY/LISTEN, polling fallback. TEST MODE banner and simulate buttons. Max amount 250,000 is a VERIFY setting. 97 tests pass; end-to-end check on the dev server, including a change from another process. Not yet deployed. |
+| 2026-12-23 | 3 | Deferred by the owner: KCB Buni portal down. |
+| 2026-12-23 | 4 | Built on branch `phase-4-sweep` (stacked on phase 2). Owner: UNCONFIRMED means the answer is not known yet and should normally clear within a minute by asking the provider. Sweep (every minute, systemd timer): asks after 30 s, UNCONFIRMED after 90 s, keeps asking for 24 h, never re-sends; INITIATING stuck 2 min becomes UNCONFIRMED; early callbacks retried. A query saying paid marks PAID without a receipt; a later callback adds it. "Check status now" button. Admin unresolved list and decisions (failed, or paid with receipt and amount received), reason required and audited. Dev port moved to 8090 (Windows reserved 8742); dev database reset. 119 tests pass. Not yet deployed. |

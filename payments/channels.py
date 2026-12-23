@@ -47,6 +47,24 @@ def get_provider(channel):
     return REAL_PROVIDERS[channel]()
 
 
+def provider_for_existing(channel):
+    """The provider that handled an existing payment, even if its channel has since been
+    switched off. None when there is no such provider (nothing can be asked)."""
+    if is_test_mode():
+        return FakeProvider()
+    cls = REAL_PROVIDERS.get(channel)
+    return cls() if cls else None
+
+
+def provider_by_name(name):
+    if name == FakeProvider.name:
+        return FakeProvider() if is_test_mode() else None
+    for cls in REAL_PROVIDERS.values():
+        if cls.name == name:
+            return cls()
+    return None
+
+
 def provider_channels(provider_name):
     if provider_name == FakeProvider.name:
         return list(Channel) if is_test_mode() else []

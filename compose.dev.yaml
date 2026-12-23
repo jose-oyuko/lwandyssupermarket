@@ -10,7 +10,7 @@ services:
       DATABASE_URL: postgres://smpay:smpay@db:5432/smpay
       FAKE_CHANNELS: kcb,mpesa_paybill,mpesa_till
     command: sh -c "python manage.py migrate && uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
-    ports: ["127.0.0.1:8742:8000"]
+    ports: ["127.0.0.1:8090:8000"]
     depends_on:
       db: { condition: service_healthy }
   db:
@@ -22,5 +22,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U smpay"]
       interval: 2s
+      retries: 10
+      start_period: 30s
 volumes:
   devdata:

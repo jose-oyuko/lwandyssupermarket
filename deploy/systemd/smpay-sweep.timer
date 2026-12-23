@@ -1,0 +1,10 @@
+[Unit]
+Description=smpay: run the payment sweep every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=smpay-sweep.service
+
+[Install]
+WantedBy=timers.target
