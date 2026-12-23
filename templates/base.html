@@ -15,10 +15,15 @@
   data-lock-url="{% url 'accounts:lock' %}"
   data-activity-url="{% url 'accounts:activity' %}"
   data-unlock-url="{% url 'accounts:unlock' %}"{% endblock %}{% endif %}>
+  {% if test_mode %}
+  <div class="test-banner" role="note">TEST MODE: no real money moves. Payments here are simulated.</div>
+  {% endif %}
   {% if user.is_authenticated %}
   <header class="bar">
     <a href="{% url 'home' %}" class="brand">Till helper</a>
     <nav>
+      <a href="{% url 'payments:new' %}">New</a>
+      <a href="{% url 'payments:history' %}">History</a>
       {% if user.is_admin %}
       <a href="{% url 'accounts:user_list' %}">Users</a>
       <a href="{% url 'audit:list' %}">Audit</a>

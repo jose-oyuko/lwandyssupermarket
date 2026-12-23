@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Hello, {{ user.first_name|default:user.username }}</h1>
-<p class="muted">Signed in as {{ user.get_role_display|lower }}.</p>
-<p>Payments arrive in the next phase.</p>
-<p><a href="{% url 'accounts:password_change' %}">Change password</a> ·
+<p><a href="{% url 'payments:new' %}" class="button primary big">New payment</a></p>
+<p><a href="{% url 'payments:history' %}">{% if user.is_admin %}All payments{% else %}My payments{% endif %}</a></p>
+<p class="muted">Signed in as {{ user.get_role_display|lower }} ·
+   <a href="{% url 'accounts:password_change' %}">Change password</a> ·
    <a href="{% url 'accounts:pin' %}">Change PIN</a></p>
 <p class="muted">Version {{ version }}</p>
 {% endblock %}

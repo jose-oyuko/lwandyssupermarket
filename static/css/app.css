@@ -39,3 +39,38 @@ th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--
 @media (min-width: 60rem) {
   main, footer { max-width: 60rem; }
 }
+
+/* Test mode, payments */
+.test-banner { background: #b45309; color: #fff; text-align: center; font-weight: 700;
+               padding: .4rem 1rem; letter-spacing: .02em; }
+.big { width: 100%; min-height: 3.5rem; font-size: 1.15rem; }
+a.button { display: inline-block; padding: .7rem 1rem; border: 1px solid var(--line);
+           border-radius: .4rem; text-decoration: none; color: inherit; text-align: center;
+           box-sizing: border-box; }
+a.button.primary { font-weight: 600; }
+details summary { cursor: pointer; padding: .4rem 0; }
+.status { font-size: 1.8rem; font-weight: 700; margin: .5rem 0 0; }
+.status-help { margin-top: .2rem; }
+.status-paid { color: #15803d; }
+.status-failed { color: var(--bad); }
+.status-unconfirmed { color: var(--warn); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; }
+.facts dt { opacity: .7; }
+.facts dd { margin: 0; }
+.amount { font-variant-numeric: tabular-nums; font-weight: 600; }
+.simulate { margin-top: 1.5rem; padding: .8rem; border: 2px dashed #b45309; border-radius: .5rem; }
+.filters { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: 1rem; }
+.status-tag { white-space: nowrap; }
+
+/* Tables become cards on phones (section 10). */
+@media (max-width: 40rem) {
+  table.responsive thead { display: none; }
+  table.responsive tr { display: block; border: 1px solid var(--line); border-radius: .5rem;
+                        margin-bottom: .6rem; padding: .4rem .6rem; }
+  table.responsive td { display: flex; justify-content: space-between; gap: 1rem; border: 0;
+                        padding: .2rem 0; }
+  table.responsive td::before { content: attr(data-label); opacity: .7; }
+}
+@media (min-width: 40rem) {
+  .filters { grid-template-columns: 2fr 1fr auto; align-items: end; }
+}

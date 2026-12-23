@@ -2,5 +2,12 @@ from .base import *  # noqa: F403
 
 DEBUG = True
 SECRET_KEY = "dev-only-not-secret"
-ALLOWED_HOSTS = ["*"]
+# Not "*": the websocket Origin check uses this list, so dev behaves like production.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 STATIC_ROOT.mkdir(exist_ok=True)  # noqa: F405
+
+import sys  # noqa: E402
+
+if "test" in sys.argv:
+    # Argon2 is deliberately slow; tests hash hundreds of passwords and PINs.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

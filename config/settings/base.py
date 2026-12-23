@@ -14,6 +14,7 @@ INSTALLED_APPS = [
     "channels",
     "accounts",
     "audit",
+    "payments",
     "core",
 ]
 
@@ -45,6 +46,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.session_settings",
+                "payments.context_processors.payment_mode",
             ]
         },
     }
@@ -86,6 +88,32 @@ SMPAY_IDLE_LOCK_SECONDS = 2 * 60
 SMPAY_IDLE_LOCK_GRACE_SECONDS = 30
 SMPAY_PIN_MAX_FAILURES = 3
 SMPAY_SESSION_MAX_SECONDS = SESSION_COOKIE_AGE
+
+# One worker, so websocket groups can live in memory (section 10.1). No Redis.
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+# --- Payments (section 7.1). Values come from the server's .env file. ---
+PAYMENT_PROVIDER_MODE = os.environ.get("PAYMENT_PROVIDER_MODE", "fake")
+if PAYMENT_PROVIDER_MODE not in ("fake", "sandbox", "production"):
+    raise ValueError("PAYMENT_PROVIDER_MODE must be fake, sandbox or production")
+DEFAULT_CHANNEL = os.environ.get("DEFAULT_CHANNEL", "kcb")
+# Channels offered in fake mode, comma separated.
+FAKE_CHANNELS = [c.strip() for c in os.environ.get("FAKE_CHANNELS", "kcb").split(",") if c.strip()]
+CALLBACK_SECRET = os.environ.get("CALLBACK_SECRET", "")
+PAYMENT_CHANNEL_SETTINGS = {
+    name: os.environ.get(name, "")
+    for name in (
+        "KCB_CONSUMER_KEY", "KCB_CONSUMER_SECRET", "KCB_TOKEN_URL", "KCB_BASE_URL",
+        "KCB_SHORT_CODE", "KCB_SHARED_SHORT_CODE", "KCB_PASSKEY", "KCB_INVOICE_NUMBER",
+        "KCB_IPN_PUBLIC_KEY_PATH",
+        "MPESA_PAYBILL_CONSUMER_KEY", "MPESA_PAYBILL_CONSUMER_SECRET", "MPESA_PAYBILL_SHORTCODE",
+        "MPESA_PAYBILL_PASSKEY", "MPESA_PAYBILL_ACCOUNT_REFERENCE",
+        "MPESA_TILL_CONSUMER_KEY", "MPESA_TILL_CONSUMER_SECRET", "MPESA_TILL_STORE_NUMBER",
+        "MPESA_TILL_NUMBER", "MPESA_TILL_PASSKEY",
+    )
+}
+# VERIFY with each provider: the largest single payment they accept.
+SMPAY_MAX_AMOUNT = int(os.environ.get("SMPAY_MAX_AMOUNT", "250000"))
 
 LANGUAGE_CODE = "en-gb"
 TIME_ZONE = "Africa/Nairobi"

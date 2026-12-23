@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Payment {{ payment.pk }} · Till helper{% endblock %}
+{% block content %}
+<div id="panel"
+     data-payment-id="{{ payment.pk }}"
+     data-socket-path="/ws/payments/{{ payment.pk }}/"
+     data-status-url="{% url 'payments:status' payment.pk %}"
+     data-panel-url="{% url 'payments:panel' payment.pk %}">
+  {% include "payments/_panel.html" %}
+</div>
+<p class="live-note muted" id="live-note"></p>
+<p><a href="{% url 'payments:new' %}" class="button">New payment</a>
+   <a href="{% url 'payments:history' %}">History</a></p>
+<script src="{% static 'js/payment.js' %}" defer></script>
+{% endblock %}
